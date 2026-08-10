@@ -1,0 +1,62 @@
+diff --git a/src/stratifier.c b/src/stratifier.c
+index 84b4938..96b94a3 100644
+--- a/src/stratifier.c
++++ b/src/stratifier.c
+@@ -7152,6 +7152,57 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
+ 		submit = true;
+ 	ck_runlock(&sdata->workbase_lock);
+ 
++	/* LoneStrike patch: SV2 shares were accounted but never written to the
++	 * sharelog (the write lives only in the V1 mining.submit parser).
++	 * Mirror the V1 write here so --log-shares covers both families.
++	 * Stale/invalid-ntime early returns above remain unlogged (minimal
++	 * patch); accepted/dupe/low-diff shares are recorded identically. */
++	if (ckpool.logshares) {
++		yyjson_mut_doc *doc;
++		yyjson_mut_val *root;
++		uchar sharehash[32];
++		char hexhash[68], ntimehex[12], cdfield[64];
++		char *fname = NULL;
++		ts_t ts_now;
++		FILE *fp;
++
++		ts_realtime(&ts_now);
++		sprintf(cdfield, "%lu,%lu", ts_now.tv_sec, ts_now.tv_nsec);
++		bswap_256(sharehash, hash);
++		__bin2hex(hexhash, sharehash, 32);
++		snprintf(ntimehex, sizeof(ntimehex), "%08x", ntime);
++		ASPRINTF(&fname, "%s.sharelog", wb->logdir);
++		doc = yyjson_mut_doc_new(NULL);
++		root = yyjson_mut_obj(doc);
++		yyjson_mut_doc_set_root(doc, root);
++		yyjson_mut_obj_add_int(doc, root, "workinfoid", workbase_id);
++		yyjson_mut_obj_add_int(doc, root, "clientid", client->id);
++		yyjson_mut_obj_add_str(doc, root, "enonce1", client->enonce1 ? client->enonce1 : "");
++		yyjson_mut_obj_add_str(doc, root, "nonce2", nonce2hex);
++		yyjson_mut_obj_add_str(doc, root, "nonce", noncehex);
++		yyjson_mut_obj_add_str(doc, root, "ntime", ntimehex);
++		yyjson_mut_obj_add_real(doc, root, "diff", diff);
++		yyjson_mut_obj_add_real(doc, root, "sdiff", sdiff);
++		yyjson_mut_obj_add_str(doc, root, "hash", hexhash);
++		yyjson_mut_obj_add_bool(doc, root, "result", result);
++		yyjson_mut_obj_add_str(doc, root, "error", (errbuf && errbuf[0]) ? errbuf : "");
++		yyjson_mut_obj_add_str(doc, root, "createdate", cdfield);
++		yyjson_mut_obj_add_str(doc, root, "createby", "code");
++		yyjson_mut_obj_add_str(doc, root, "createcode", __func__);
++		yyjson_mut_obj_add_str(doc, root, "workername", client->workername ? client->workername : "");
++		yyjson_mut_obj_add_str(doc, root, "username", client->user_instance ? client->user_instance->username : "");
++		yyjson_mut_obj_add_str(doc, root, "address", client->address);
++		yyjson_mut_obj_add_str(doc, root, "agent", client->useragent ? client->useragent : "sv2");
++		fp = fopen(fname, "ae");
++		if (likely(fp)) {
++			yyjson_mut_write_file(fname, doc, YYJSON_WRITE_NEWLINE_AT_END, NULL, NULL);
++			fclose(fp);
++		} else
++			LOGERR("Failed to fopen %s", fname);
++		yyjson_mut_doc_free(doc);
++		dealloc(fname);
++	}
++
+ 	add_submit(client, diff, result, submit);
+ 	put_workbase(sdata, wb);
+ 	dec_instance_ref(sdata, client);
