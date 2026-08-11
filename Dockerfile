@@ -45,9 +45,9 @@ WORKDIR /opt/ckpool
 # so --log-shares covers both families. sha256-guarded; a corrupted patch
 # fails the build instead of shipping a silent unpatched engine.
 COPY sv2-sharelog.patch /tmp/sv2-sharelog.patch
-RUN echo "214b8dd1ce0f306c83c505821a57012b32a718f89ae5f364d74cb8a334ae5de7  /tmp/sv2-sharelog.patch" | sha256sum -c - \
+RUN echo "cea32f923edc5ee70385a83ec9351b22429b6c508c92e76b2adf7bde4044df14  /tmp/sv2-sharelog.patch" | sha256sum -c - \
     && git apply /tmp/sv2-sharelog.patch \
-    && grep -q "LoneStrike patch: SV2 shares" src/stratifier.c
+    && grep -q "ls_sv2_write_sharelog" src/stratifier.c
 
 # Explicit CFLAGS (GoBrrr lesson): stops -march=native leaking QEMU CPU
 # features into arm64 cross-builds; configure adds -march=armv8-a itself.
