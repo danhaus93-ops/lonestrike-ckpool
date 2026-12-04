@@ -18,7 +18,8 @@
 #   volumes: /etc/ckpool (conf), /var/log/ckpool (logs + sharelogs)
 
 # ── build stage ─────────────────────────────────────────────────────────
-FROM debian:bookworm-slim AS build
+ARG BASE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM ${BASE} AS build
 
 ARG CKPOOL_REPO=https://github.com/ckolivas/ckpool.git
 # Pin to an exact upstream commit at build time (workflow input).
@@ -44,10 +45,26 @@ WORKDIR /opt/ckpool
 # parser) — this mirrors the V1 write inside stratifier_sv2_submit_share
 # so --log-shares covers both families. sha256-guarded; a corrupted patch
 # fails the build instead of shipping a silent unpatched engine.
+#
+# OFF by default since the v1.2.0-216 (c6650dd) rebuild: the patch targets
+# 3e9f00b and upstream has since fixed the sharelog truncation itself
+# (1bc9ee2, "Append to logshares rather than overwriting"). Only the SV2
+# share-path write is still missing upstream, and LoneStrike 3.7.x runs V1
+# only, so the V1 engine ships unpatched. Regenerate the SV2 half against the
+# new base before turning SV2 on (v3.8.0) and build with LS_SV2_SHARELOG_PATCH=1.
+ARG LS_SV2_SHARELOG_PATCH=0
 COPY sv2-sharelog.patch /tmp/sv2-sharelog.patch
-RUN echo "cea32f923edc5ee70385a83ec9351b22429b6c508c92e76b2adf7bde4044df14  /tmp/sv2-sharelog.patch" | sha256sum -c - \
-    && git apply /tmp/sv2-sharelog.patch \
-    && grep -q "ls_sv2_write_sharelog" src/stratifier.c
+RUN if [ "$LS_SV2_SHARELOG_PATCH" = "1" ]; then \
+      echo "cea32f923edc5ee70385a83ec9351b22429b6c508c92e76b2adf7bde4044df14  /tmp/sv2-sharelog.patch" | sha256sum -c - \
+      && git apply /tmp/sv2-sharelog.patch \
+      && grep -q "ls_sv2_write_sharelog" src/stratifier.c; \
+    fi \
+    # the fixes this build exists for (fail the build if a pin ever lacks them):
+    # c6c7d05 escapes the validateaddress username (crafted usernames crashed pools),
+    # 1bc9ee2 appends to share logs instead of truncating them
+    && grep -q 'yyjson_mut_pack("{ss,s\[s\]}", "method", "validateaddress"' src/bitcoin.c \
+    && ! grep -q 'snprintf(rpc_req, 128' src/bitcoin.c \
+    && ! grep -q 'yyjson_mut_write_file(fname' src/stratifier.c
 
 # Explicit CFLAGS (GoBrrr lesson): stops -march=native leaking QEMU CPU
 # features into arm64 cross-builds; configure adds -march=armv8-a itself.
@@ -60,7 +77,8 @@ RUN ./autogen.sh \
     && src/ckpool --help | grep -q -- --log-shares
 
 # ── runtime stage ───────────────────────────────────────────────────────
-FROM debian:bookworm-slim
+FROM ${BASE}
+ARG CKPOOL_COMMIT
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libzmq5 libsodium23 \
@@ -70,6 +88,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=build /opt/ckpool/src/ckpool /usr/local/bin/ckpool
 COPY --from=build /opt/ckpool/src/ckpmsg /usr/local/bin/ckpmsg
+# ckpool is GPLv3: ship its licence and say exactly which source this is.
+COPY --from=build /opt/ckpool/COPYING /usr/share/doc/ckpool/COPYING
+RUN printf 'ckpool built from https://github.com/ckolivas/ckpool commit %s\n' "$CKPOOL_COMMIT" > /usr/share/doc/ckpool/SOURCE
 
 USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/ckpool"]
