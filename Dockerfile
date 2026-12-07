@@ -42,20 +42,20 @@ RUN git clone --recurse-submodules "$CKPOOL_REPO" ckpool \
 WORKDIR /opt/ckpool
 # LoneStrike patch: upstream's SV2 share path accounts shares but never
 # writes sharelog lines (the write lives only in the V1 mining.submit
-# parser) — this mirrors the V1 write inside stratifier_sv2_submit_share
-# so --log-shares covers both families. sha256-guarded; a corrupted patch
-# fails the build instead of shipping a silent unpatched engine.
+# parser). sv2-sharelog.patch writes the same line, with the same fields and
+# the V1 error text and number, for every SV2 share that reaches a workbase:
+# accepted, stale, ntime out of range, duplicate and above target, so
+# --log-shares covers both protocols. sha256-guarded; a corrupted or stale
+# patch fails the build instead of shipping a silent unpatched engine.
 #
-# OFF by default since the v1.2.0-216 (c6650dd) rebuild: the patch targets
-# 3e9f00b and upstream has since fixed the sharelog truncation itself
-# (1bc9ee2, "Append to logshares rather than overwriting"). Only the SV2
-# share-path write is still missing upstream, and LoneStrike 3.7.x runs V1
-# only, so the V1 engine ships unpatched. Regenerate the SV2 half against the
-# new base before turning SV2 on (v3.8.0) and build with LS_SV2_SHARELOG_PATCH=1.
-ARG LS_SV2_SHARELOG_PATCH=0
+# Regenerated for c6650dd (LoneStrike 3.8.0, which turns SV2 on); the 3e9f00b
+# version no longer applied. ON by default: building without it
+# (LS_SV2_SHARELOG_PATCH=0) gives an engine whose SV2 miners are invisible to
+# everything that reads the share log.
+ARG LS_SV2_SHARELOG_PATCH=1
 COPY sv2-sharelog.patch /tmp/sv2-sharelog.patch
 RUN if [ "$LS_SV2_SHARELOG_PATCH" = "1" ]; then \
-      echo "cea32f923edc5ee70385a83ec9351b22429b6c508c92e76b2adf7bde4044df14  /tmp/sv2-sharelog.patch" | sha256sum -c - \
+      echo "7cb5bf706d82bece262311634134c686adc193cdc7d7a808ea3562a9c5d135f4  /tmp/sv2-sharelog.patch" | sha256sum -c - \
       && git apply /tmp/sv2-sharelog.patch \
       && grep -q "ls_sv2_write_sharelog" src/stratifier.c; \
     fi \

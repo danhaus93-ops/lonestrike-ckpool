@@ -9,6 +9,10 @@ on:
       image_tag:
         description: "Image tag to publish (e.g. sv2-r1)"
         required: true
+      sv2_sharelog_patch:
+        description: "Apply sv2-sharelog.patch (SV2 shares written to the share log)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -41,6 +45,7 @@ jobs:
           push: true
           build-args: |
             CKPOOL_COMMIT=${{ inputs.ckpool_commit }}
+            LS_SV2_SHARELOG_PATCH=${{ inputs.sv2_sharelog_patch && '1' || '0' }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/lonestrike-ckpool:${{ inputs.image_tag }}
           labels: |

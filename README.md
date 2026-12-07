@@ -37,12 +37,11 @@ from upstream ckolivas/ckpool (GitHub mirror of the canonical Bitbucket).
    community release: 24h soak, V1-only config, 13-point checklist.
 
 ## Carried patch: SV2 sharelog write (sv2-sharelog.patch)
-Upstream gap (found + fixed 2026-08-10): the SV2 share path
+Upstream gap (found 2026-08-10, still open in c6650dd): the SV2 share path
 (stratifier_sv2_submit_share) does worker accounting but never writes
 sharelog lines — the write exists only in the V1 mining.submit parser,
-so --log-shares silently excludes SV2 shares. This patch mirrors the V1
-write (identical JSON fields) at the SV2 accept/dupe/low-diff exit.
-Proven in production: first SV2 sharelog lines ever written
-(createcode=stratifier_sv2_submit_share). Known scope limit: stale /
-invalid-ntime early returns remain unlogged. Reported upstream; retire
-the patch when Con lands an equivalent fix.
+so --log-shares silently excludes SV2 shares. This patch writes the V1 line
+(identical JSON fields, V1 error text and number) for every SV2 share that
+reaches a workbase: accepted, stale, ntime out of range, duplicate, above
+target. Regenerated for c6650dd for LoneStrike 3.8.0 and applied by default
+(LS_SV2_SHARELOG_PATCH=1). Retire it when Con lands an equivalent fix.
