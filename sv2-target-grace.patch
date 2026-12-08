@@ -1,0 +1,28 @@
+diff --git a/src/sv2_strat.c b/src/sv2_strat.c
+index f1a4e72a..64b87635 100644
+--- a/src/sv2_strat.c
++++ b/src/sv2_strat.c
+@@ -404,8 +404,21 @@ static bool channel_lookup_job_locked(struct sv2_channel *ch, uint32_t job_id,
+ 	for (i = 0; i < SV2_JOB_RING; i++) {
+ 		if (ch->jobs[i].used && ch->jobs[i].job_id == job_id) {
+ 			*wb_out = ch->jobs[i].workbase_id;
+-			if (diff_out)
+-				*diff_out = ch->jobs[i].diff;
++			if (diff_out) {
++				double diff = ch->jobs[i].diff;
++
++				/* LoneStrike: accept the lower of the job's target
++				 * and the one the channel advertises now, as
++				 * parse_submit() already does for V1 shares ("very
++				 * few clients do this properly"). Some firmware
++				 * (NerdQAxe, extended channels) applies SetTarget to
++				 * the job it is already mining, so after vardiff
++				 * eased the target, its shares between the two were
++				 * rejected as difficulty-too-low. */
++				if (ch->advertised_diff > 0 && ch->advertised_diff < diff)
++					diff = ch->advertised_diff;
++				*diff_out = diff;
++			}
+ 			if (custom_out)
+ 				*custom_out = ch->jobs[i].custom;
+ 			if (cj_out && ch->jobs[i].custom)

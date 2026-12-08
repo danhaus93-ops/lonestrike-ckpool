@@ -54,10 +54,12 @@ WORKDIR /opt/ckpool
 # everything that reads the share log.
 ARG LS_SV2_SHARELOG_PATCH=1
 COPY sv2-sharelog.patch /tmp/sv2-sharelog.patch
-RUN if [ "$LS_SV2_SHARELOG_PATCH" = "1" ]; then \
+RUN touch /opt/lonestrike-patches \
+    && if [ "$LS_SV2_SHARELOG_PATCH" = "1" ]; then \
       echo "7cb5bf706d82bece262311634134c686adc193cdc7d7a808ea3562a9c5d135f4  /tmp/sv2-sharelog.patch" | sha256sum -c - \
       && git apply /tmp/sv2-sharelog.patch \
-      && grep -q "ls_sv2_write_sharelog" src/stratifier.c; \
+      && grep -q "ls_sv2_write_sharelog" src/stratifier.c \
+      && echo "sv2-sharelog.patch" >> /opt/lonestrike-patches; \
     fi \
     # the fixes this build exists for (fail the build if a pin ever lacks them):
     # c6c7d05 escapes the validateaddress username (crafted usernames crashed pools),
@@ -65,6 +67,24 @@ RUN if [ "$LS_SV2_SHARELOG_PATCH" = "1" ]; then \
     && grep -q 'yyjson_mut_pack("{ss,s\[s\]}", "method", "validateaddress"' src/bitcoin.c \
     && ! grep -q 'snprintf(rpc_req, 128' src/bitcoin.c \
     && ! grep -q 'yyjson_mut_write_file(fname' src/stratifier.c
+
+# LoneStrike patch: an SV2 share needs to meet the lower of its job's target
+# and the channel's current one. Upstream already takes V1 shares this way
+# after a retarget (parse_submit: "very few clients do this properly"), but
+# its SV2 path holds each job to the target it was sent with. NerdQAxe
+# firmware applies SetTarget to the job it is already mining, so every time
+# vardiff eased its target, the shares between the two came back "Above
+# target" (~0.3% of its shares on LoneStrike 3.8.3). Blocks were never at
+# risk: submission_diff() tests every share against the network first.
+# sha256-guarded like the patch above; the build fails if it stops applying.
+ARG LS_SV2_TARGET_GRACE_PATCH=1
+COPY sv2-target-grace.patch /tmp/sv2-target-grace.patch
+RUN if [ "$LS_SV2_TARGET_GRACE_PATCH" = "1" ]; then \
+      echo "9e5f313d0efdaad976b382efcb16f2c9bf68b8d61879f4d0e89a0182723b41d9  /tmp/sv2-target-grace.patch" | sha256sum -c - \
+      && git apply /tmp/sv2-target-grace.patch \
+      && grep -q "LoneStrike: accept the lower" src/sv2_strat.c \
+      && echo "sv2-target-grace.patch" >> /opt/lonestrike-patches; \
+    fi
 
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo
 # and compiles in SHA-NI (x86, now C intrinsics: leaving out yasm no longer
@@ -103,7 +123,14 @@ COPY --from=build /opt/ckpool/src/ckpool /usr/local/bin/ckpool
 COPY --from=build /opt/ckpool/src/ckpmsg /usr/local/bin/ckpmsg
 # ckpool is GPLv3: ship its licence and say exactly which source this is.
 COPY --from=build /opt/ckpool/COPYING /usr/share/doc/ckpool/COPYING
-RUN printf 'ckpool built from https://github.com/ckolivas/ckpool commit %s\n' "$CKPOOL_COMMIT" > /usr/share/doc/ckpool/SOURCE
+# ...and that LoneStrike modified it, with which patches (GPLv3 section 5a).
+COPY --from=build /opt/lonestrike-patches /tmp/lonestrike-patches
+RUN printf 'ckpool built from https://github.com/ckolivas/ckpool commit %s\n' "$CKPOOL_COMMIT" > /usr/share/doc/ckpool/SOURCE \
+    && if [ -s /tmp/lonestrike-patches ]; then \
+         printf 'modified by LoneStrike with these patches, from https://github.com/danhaus93-ops/lonestrike-ckpool:\n' >> /usr/share/doc/ckpool/SOURCE \
+         && sed 's/^/  /' /tmp/lonestrike-patches >> /usr/share/doc/ckpool/SOURCE; \
+       fi \
+    && rm -f /tmp/lonestrike-patches
 
 # A crash leaves /tmp/ckpool (pid files, sockets) in the container. Started
 # again as PID 1, ckpool reads its own pid in main.pid, decides another

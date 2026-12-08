@@ -13,6 +13,10 @@ on:
         description: "Apply sv2-sharelog.patch (SV2 shares written to the share log)"
         type: boolean
         default: true
+      sv2_target_grace_patch:
+        description: "Apply sv2-target-grace.patch (SV2 shares meet the lower of the job's and the channel's current target)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -46,6 +50,7 @@ jobs:
           build-args: |
             CKPOOL_COMMIT=${{ inputs.ckpool_commit }}
             LS_SV2_SHARELOG_PATCH=${{ inputs.sv2_sharelog_patch && '1' || '0' }}
+            LS_SV2_TARGET_GRACE_PATCH=${{ inputs.sv2_target_grace_patch && '1' || '0' }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/lonestrike-ckpool:${{ inputs.image_tag }}
           labels: |

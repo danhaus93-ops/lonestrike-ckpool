@@ -45,3 +45,18 @@ so --log-shares silently excludes SV2 shares. This patch writes the V1 line
 reaches a workbase: accepted, stale, ntime out of range, duplicate, above
 target. Regenerated for c6650dd for LoneStrike 3.8.0 and applied by default
 (LS_SV2_SHARELOG_PATCH=1). Retire it when Con lands an equivalent fix.
+
+## Carried patch: SV2 retarget grace (sv2-target-grace.patch)
+Upstream gap (found 2026-12-08 in c6650dd): after a retarget, V1 shares on
+older jobs only need the lower of the old and new difficulty (parse_submit:
+"very few clients do this properly"), but the SV2 path holds every job to the
+target it was sent with (sv2_strat.c, channel_lookup_job_locked). NerdQAxe
+firmware applies SetTarget to the job it is already mining (extended channels:
+create_job_sv2_set_difficulty), so each time vardiff eased its target, its
+shares between the two targets were rejected "Above target", about 0.3% of its
+shares on LoneStrike 3.8.3, while the same miner on V1 had none. The patch
+gives SV2 shares the V1 rule: the lower of the job's target and the one the
+channel advertises when the share arrives, credited at that difficulty.
+Blocks were never at risk either way: submission_diff() tests every share
+against the network before the share target. Applied by default
+(LS_SV2_TARGET_GRACE_PATCH=1). Retire it when upstream does the same.
