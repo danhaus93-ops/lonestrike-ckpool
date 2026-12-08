@@ -1,8 +1,35 @@
 diff --git a/src/sv2_strat.c b/src/sv2_strat.c
-index f1a4e72a..64b87635 100644
+index f1a4e72a..980f04bd 100644
 --- a/src/sv2_strat.c
 +++ b/src/sv2_strat.c
-@@ -404,8 +404,21 @@ static bool channel_lookup_job_locked(struct sv2_channel *ch, uint32_t job_id,
+@@ -142,6 +142,7 @@ struct sv2_share_job {
+ 
+ struct sv2_job_slot {
+ 	double diff;	/* immutable once this job is activated */
++	uint32_t target_gen;	/* LoneStrike: ch->target_gen when sent */
+ 	uint32_t job_id;
+ 	int64_t workbase_id;
+ 	bool used;
+@@ -176,6 +177,10 @@ struct sv2_channel {
+ 	char user_identity[SV2_MAX_STR_LEN + 1];
+ 	double diff;
+ 	double advertised_diff;	/* last target queued on the wire */
++	/* LoneStrike: the target advertised before that one, and a counter of
++	 * target changes, like V1's old_diff and diff_change_job_id */
++	double prev_advertised_diff;
++	uint32_t target_gen;
+ 	mutex_t publish_lock;	/* order target and job publication */
+ 	double min_diff;	/* highdiff-port floor (0 = none), see server_diff_floor() */
+ 	uint8_t enonce1[16];
+@@ -375,6 +380,7 @@ static void channel_note_job_locked(struct sv2_channel *ch, uint32_t job_id,
+ 	slot->job_id = job_id;
+ 	slot->workbase_id = workbase_id;
+ 	slot->diff = ch->advertised_diff;
++	slot->target_gen = ch->target_gen;
+ 	slot->used = true;
+ 	slot->custom = custom;
+ 	slot->version = version;
+@@ -404,8 +410,30 @@ static bool channel_lookup_job_locked(struct sv2_channel *ch, uint32_t job_id,
  	for (i = 0; i < SV2_JOB_RING; i++) {
  		if (ch->jobs[i].used && ch->jobs[i].job_id == job_id) {
  			*wb_out = ch->jobs[i].workbase_id;
@@ -21,8 +48,129 @@ index f1a4e72a..64b87635 100644
 +				 * rejected as difficulty-too-low. */
 +				if (ch->advertised_diff > 0 && ch->advertised_diff < diff)
 +					diff = ch->advertised_diff;
++				/* And, like V1's old_diff, the target before that
++				 * one for jobs sent before the last change: when
++				 * vardiff eases and then raises the target while a
++				 * job is still being mined, shares found at the
++				 * eased target are still in flight. */
++				if (ch->jobs[i].target_gen != ch->target_gen &&
++				    ch->prev_advertised_diff > 0 &&
++				    ch->prev_advertised_diff < diff)
++					diff = ch->prev_advertised_diff;
 +				*diff_out = diff;
 +			}
  			if (custom_out)
  				*custom_out = ch->jobs[i].custom;
  			if (cj_out && ch->jobs[i].custom)
+@@ -1288,6 +1316,10 @@ static void push_set_target(struct sv2_channel *ch)
+ 		diff = ch->diff = channel_target(wire_target, diff, max_target);
+ 	else
+ 		target_from_diff(wire_target, diff);
++	if (diff != ch->advertised_diff) {
++		ch->prev_advertised_diff = ch->advertised_diff;
++		ch->target_gen++;
++	}
+ 	ch->advertised_diff = diff;
+ 	mutex_unlock(&sv2_lock);
+ 
+diff --git a/test/sv2_groups.c b/test/sv2_groups.c
+index b009f151..454cf8d7 100644
+--- a/test/sv2_groups.c
++++ b/test/sv2_groups.c
+@@ -368,6 +368,87 @@ static void check_job_targets(bool extended)
+ 	sv2_strat_drop_all();
+ }
+ 
++/* LoneStrike: submit one share for job_id and return the target it was
++ * checked against (what the stratifier is told). */
++static double ls_submit(struct sv2_channel *ch, uint32_t job_id, bool extended, uint32_t seq)
++{
++	struct sv2_submit_shares_extended sub = {0};
++	uint8_t payload[128];
++	size_t len;
++
++	sub.base.channel_id = ch->channel_id;
++	sub.base.sequence_number = seq;
++	sub.base.job_id = job_id;
++	sub.base.version = 0x20000000;
++	sub.extranonce_len = ch->extranonce_size;
++	require(sv2_encode_submit_shares_extended(payload, sizeof(payload), &len, &sub), "ls: encode share");
++	send_request(extended ? SV2_MSG_SUBMIT_SHARES_EXTENDED : SV2_MSG_SUBMIT_SHARES_STANDARD,
++		     payload, extended ? len : 24, false);
++	require(queued_share != NULL, "ls: share queued");
++	accounted_diff = 0;
++	acknowledged_diff = 0;
++	sv2_strat_process_share_job(queued_share);
++	queued_share = NULL;
++	flush_success_batch(ch);
++	require(acknowledged_diff == (uint64_t)accounted_diff, "ls: wire ack matches accounting");
++	return accounted_diff;
++}
++
++static void ls_note(struct sv2_channel *ch, uint32_t job_id, int64_t wb)
++{
++	struct sv2_custom_job *dead = NULL;
++
++	mutex_lock(&sv2_lock);
++	channel_note_job_locked(ch, job_id, wb, false, NULL, 0x20000000, false, &dead);
++	mutex_unlock(&sv2_lock);
++}
++
++/* LoneStrike sv2-target-grace.patch: an SV2 share meets the lowest of its
++ * job's target, the current target and, for jobs sent before the last
++ * change, the target before it (V1's old_diff). */
++static void check_ls_target_grace(bool extended)
++{
++	struct sv2_channel *ch;
++	uint32_t seq = 1;
++
++	ckpool.nonce1length = 4;
++	ckpool.nonce2length = 8;
++	check_connection(1, extended);
++	ch = channel_find_ref(1, SV2_FIRST_CHANNEL_ID);
++
++	/* eased after the job was sent: the eased target counts (r4) */
++	sv2_strat_set_instance_diff(ch->instance_id, 400);
++	ls_note(ch, 1, 1000);
++	sv2_strat_set_instance_diff(ch->instance_id, 100);
++	require(ls_submit(ch, 1, extended, seq++) == 100, "eased target counts for an older job");
++
++	/* eased, then raised again while the job is mined: the eased target
++	 * still counts for it (r5) */
++	sv2_strat_set_instance_diff(ch->instance_id, 400);
++	ls_note(ch, 2, 1001);
++	sv2_strat_set_instance_diff(ch->instance_id, 100);
++	sv2_strat_set_instance_diff(ch->instance_id, 300);
++	require(ls_submit(ch, 2, extended, seq++) == 100, "eased-then-raised target counts for an older job");
++
++	/* a job sent after the last change gets no previous target */
++	ls_note(ch, 3, 1002);
++	require(ls_submit(ch, 3, extended, seq++) == 300, "newer job keeps the current target");
++
++	/* raised only: the job keeps its own lower target */
++	sv2_strat_set_instance_diff(ch->instance_id, 100);
++	ls_note(ch, 4, 1003);
++	sv2_strat_set_instance_diff(ch->instance_id, 400);
++	require(ls_submit(ch, 4, extended, seq++) == 100, "raised target never hurts an older job");
++
++	/* same target sent again is not a change: no previous target appears */
++	ls_note(ch, 5, 1004);
++	sv2_strat_set_instance_diff(ch->instance_id, 400);
++	require(ls_submit(ch, 5, extended, seq++) == 400, "repeating the target is not a change");
++
++	channel_put(ch);
++	sv2_strat_drop_all();
++}
++
+ static void check_custom_request(struct sv2_set_custom_mining_job *req, bool accept)
+ {
+ 	uint8_t payload[65536], *frame, *reply;
+@@ -1320,6 +1401,8 @@ int main(void)
+ 	}
+ 	check_job_targets(false);
+ 	check_job_targets(true);
++	check_ls_target_grace(false);
++	check_ls_target_grace(true);
+ 	check_custom_validation();
+ 	check_admission_limits();
+ 	check_source_limits();

@@ -74,15 +74,19 @@ RUN touch /opt/lonestrike-patches \
 # its SV2 path holds each job to the target it was sent with. NerdQAxe
 # firmware applies SetTarget to the job it is already mining, so every time
 # vardiff eased its target, the shares between the two came back "Above
-# target" (~0.3% of its shares on LoneStrike 3.8.3). Blocks were never at
-# risk: submission_diff() tests every share against the network first.
+# target" (~0.3% of its shares on LoneStrike 3.8.3). r5 also keeps the target
+# before the current one for jobs sent before the last change, like V1's
+# old_diff: an eased-then-raised target still rejected shares found in
+# between (1 in 4,633 on 3.8.4). Blocks were never at risk: submission_diff()
+# tests every share against the network first.
 # sha256-guarded like the patch above; the build fails if it stops applying.
 ARG LS_SV2_TARGET_GRACE_PATCH=1
 COPY sv2-target-grace.patch /tmp/sv2-target-grace.patch
 RUN if [ "$LS_SV2_TARGET_GRACE_PATCH" = "1" ]; then \
-      echo "9e5f313d0efdaad976b382efcb16f2c9bf68b8d61879f4d0e89a0182723b41d9  /tmp/sv2-target-grace.patch" | sha256sum -c - \
+      echo "4132c27d2933c239d780c84022214e7af404deb06886a8b9b23f0d356d89743f  /tmp/sv2-target-grace.patch" | sha256sum -c - \
       && git apply /tmp/sv2-target-grace.patch \
       && grep -q "LoneStrike: accept the lower" src/sv2_strat.c \
+      && grep -q "like V1's old_diff" src/sv2_strat.c \
       && echo "sv2-target-grace.patch" >> /opt/lonestrike-patches; \
     fi
 
@@ -107,7 +111,12 @@ RUN ./autogen.sh \
     # belt-and-suspenders: refuse to ship a binary without SV2 wired in
     && strings src/ckpool | grep -q sv2url \
     && src/ckpool --help | grep -q -- --btcsolo \
-    && src/ckpool --help | grep -q -- --log-shares
+    && src/ckpool --help | grep -q -- --log-shares \
+    # the retarget grace carries its own cases in test/sv2_groups.c: run them,
+    # so a pin where the patch still applies but no longer works fails here
+    && if grep -qx "sv2-target-grace.patch" /opt/lonestrike-patches; then \
+         make -C test sv2_groups && test/sv2_groups; \
+       fi
 
 # ── runtime stage ───────────────────────────────────────────────────────
 FROM ${BASE}

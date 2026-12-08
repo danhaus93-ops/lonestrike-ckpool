@@ -57,6 +57,11 @@ shares between the two targets were rejected "Above target", about 0.3% of its
 shares on LoneStrike 3.8.3, while the same miner on V1 had none. The patch
 gives SV2 shares the V1 rule: the lower of the job's target and the one the
 channel advertises when the share arrives, credited at that difficulty.
-Blocks were never at risk either way: submission_diff() tests every share
-against the network before the share target. Applied by default
+Since r5 (LoneStrike 3.8.5) it also keeps the target before the current one,
+like V1's old_diff, for jobs sent before the last change: when vardiff eased
+the target and raised it again while a job was still being mined, the shares
+found at the eased target were still rejected (1 in 4,633 on 3.8.4). The
+patch carries its own cases in test/sv2_groups.c, and the image build runs
+them. Blocks were never at risk either way: submission_diff() tests every
+share against the network before the share target. Applied by default
 (LS_SV2_TARGET_GRACE_PATCH=1). Retire it when upstream does the same.

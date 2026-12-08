@@ -14,7 +14,7 @@ on:
         type: boolean
         default: true
       sv2_target_grace_patch:
-        description: "Apply sv2-target-grace.patch (SV2 shares meet the lower of the job's and the channel's current target)"
+        description: "Apply sv2-target-grace.patch (SV2 shares meet the lowest of the job's, the channel's current and, for older jobs, its previous target)"
         type: boolean
         default: true
 
