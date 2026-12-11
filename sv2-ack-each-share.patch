@@ -1,0 +1,119 @@
+diff --git a/src/sv2_strat.c b/src/sv2_strat.c
+index 980f04b..f417b76 100644
+--- a/src/sv2_strat.c
++++ b/src/sv2_strat.c
+@@ -83,6 +83,14 @@ enum sv2_work_src {
+ #define SV2_SUCCESS_BATCH_MAX		10
+ #define SV2_SUCCESS_BATCH_SECS		1.0
+ 
++/* LoneStrike: the most accepted shares one SubmitShares.Success covers. At 1,
++ * each accepted share is confirmed as soon as it is accepted. Miners time a
++ * share from submit to its Success, so a share held for the age flush reads as
++ * 1-2 s of latency on a LAN. A home miner sends a share every few seconds, so
++ * batching saves next to nothing there. Above 1, shares batch as described
++ * above. */
++static unsigned int sv2_success_batch_max = 1;
++
+ /* Recent jobs still accepted after tip update (parity with multi-workbase SV1). */
+ #define SV2_JOB_RING			8
+ 
+@@ -920,7 +928,7 @@ static void note_share_success(struct sv2_channel *ch, uint32_t sequence_number,
+ 	ch->batch_last_seq = sequence_number;
+ 	ch->batch_shares_sum += share_diff ? share_diff : 1;
+ 	age = tvdiff(&now, &ch->batch_start);
+-	if (ch->batch_count >= SV2_SUCCESS_BATCH_MAX || age >= SV2_SUCCESS_BATCH_SECS)
++	if (ch->batch_count >= sv2_success_batch_max || age >= SV2_SUCCESS_BATCH_SECS)
+ 		do_flush = true;
+ 	mutex_unlock(&sv2_lock);
+ 	if (do_flush)
+diff --git a/test/sv2_groups.c b/test/sv2_groups.c
+index 454cf8d..65e43f8 100644
+--- a/test/sv2_groups.c
++++ b/test/sv2_groups.c
+@@ -403,6 +403,66 @@ static void ls_note(struct sv2_channel *ch, uint32_t job_id, int64_t wb)
+ 	mutex_unlock(&sv2_lock);
+ }
+ 
++/* LoneStrike sv2-ack-each-share.patch: at sv2_success_batch_max 1, an accepted
++ * share gets its own SubmitShares.Success as soon as it is accepted, with
++ * nothing left for the age flush. At upstream's batch size a lone share waits
++ * for the flush. */
++static void check_ls_ack_each_share(void)
++{
++	struct sv2_submit_shares_extended sub = {0};
++	struct sv2_channel *ch;
++	uint8_t payload[128];
++	size_t len;
++
++	ckpool.nonce1length = 4;
++	ckpool.nonce2length = 8;
++	check_connection(1, true);
++	ch = channel_find_ref(1, SV2_FIRST_CHANNEL_ID);
++
++	/* upstream's batch size: a lone share waits */
++	sv2_success_batch_max = SV2_SUCCESS_BATCH_MAX;
++	ack_count = 0;
++	acknowledged_diff = 0;
++	note_share_success(ch, 1, 100);
++	require(!ack_count && ch->batch_count == 1 && sv2_batch_count == 1,
++		"ls: at upstream's batch size a lone share waits");
++	flush_success_batch(ch);
++	require(ack_last_seq == 1 && ack_count == 1 && acknowledged_diff == 100, "ls: the flush confirms it");
++
++	/* LoneStrike's: each accepted share is confirmed at once */
++	sv2_success_batch_max = 1;
++	ack_count = 0;
++	acknowledged_diff = 0;
++	note_share_success(ch, 2, 200);
++	require(ack_last_seq == 2 && ack_count == 1 && acknowledged_diff == 200,
++		"ls: a lone share is confirmed at once");
++	require(!ch->batch_count && !sv2_batch_count && !sv2_batches, "ls: nothing is left for the age flush");
++	note_share_success(ch, 3, 300);
++	require(ack_last_seq == 3 && ack_count == 1 && acknowledged_diff == 500,
++		"ls: the next share gets its own Success");
++
++	/* through the share path, as a miner's SubmitSharesExtended arrives */
++	sv2_strat_set_instance_diff(ch->instance_id, 100);
++	ls_note(ch, 1, 1000);
++	sub.base.channel_id = ch->channel_id;
++	sub.base.sequence_number = 4;
++	sub.base.job_id = 1;
++	sub.base.version = 0x20000000;
++	sub.extranonce_len = ch->extranonce_size;
++	require(sv2_encode_submit_shares_extended(payload, sizeof(payload), &len, &sub), "ls: encode share");
++	send_request(SV2_MSG_SUBMIT_SHARES_EXTENDED, payload, len, false);
++	require(queued_share != NULL, "ls: share queued");
++	ack_count = 0;
++	sv2_strat_process_share_job(queued_share);
++	queued_share = NULL;
++	require(ack_last_seq == 4 && ack_count == 1, "ls: a submitted share is confirmed as it is accepted");
++	require(!ch->batch_count && !sv2_batches, "ls: and nothing waits for the age flush");
++
++	sv2_success_batch_max = SV2_SUCCESS_BATCH_MAX;
++	channel_put(ch);
++	sv2_strat_drop_all();
++}
++
+ /* LoneStrike sv2-target-grace.patch: an SV2 share meets the lowest of its
+  * job's target, the current target and, for jobs sent before the last
+  * change, the target before it (V1's old_diff). */
+@@ -1391,6 +1451,11 @@ int main(void)
+ 	const int lengths[][2] = {{4, 8}, {2, 2}, {8, 8}, {8, 2}};
+ 	unsigned int i;
+ 
++	/* LoneStrike ships with each share confirmed at once; upstream's cases
++	 * below assume its batching */
++	require(sv2_success_batch_max == 1, "ls: each share is confirmed at once by default");
++	sv2_success_batch_max = SV2_SUCCESS_BATCH_MAX;
++
+ 	for (i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+ 		ckpool.nonce1length = lengths[i][0];
+ 		ckpool.nonce2length = lengths[i][1];
+@@ -1403,6 +1468,7 @@ int main(void)
+ 	check_job_targets(true);
+ 	check_ls_target_grace(false);
+ 	check_ls_target_grace(true);
++	check_ls_ack_each_share();
+ 	check_custom_validation();
+ 	check_admission_limits();
+ 	check_source_limits();

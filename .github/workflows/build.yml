@@ -17,6 +17,10 @@ on:
         description: "Apply sv2-target-grace.patch (SV2 shares meet the lowest of the job's, the channel's current and, for older jobs, its previous target)"
         type: boolean
         default: true
+      sv2_ack_each_share_patch:
+        description: "Apply sv2-ack-each-share.patch (each accepted SV2 share confirmed at once; needs sv2-target-grace.patch)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -51,6 +55,7 @@ jobs:
             CKPOOL_COMMIT=${{ inputs.ckpool_commit }}
             LS_SV2_SHARELOG_PATCH=${{ inputs.sv2_sharelog_patch && '1' || '0' }}
             LS_SV2_TARGET_GRACE_PATCH=${{ inputs.sv2_target_grace_patch && '1' || '0' }}
+            LS_SV2_ACK_EACH_SHARE_PATCH=${{ inputs.sv2_ack_each_share_patch && '1' || '0' }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/lonestrike-ckpool:${{ inputs.image_tag }}
           labels: |

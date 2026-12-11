@@ -65,3 +65,20 @@ patch carries its own cases in test/sv2_groups.c, and the image build runs
 them. Blocks were never at risk either way: submission_diff() tests every
 share against the network before the share target. Applied by default
 (LS_SV2_TARGET_GRACE_PATCH=1). Retire it when upstream does the same.
+
+## Carried patch: SV2 share confirmations (sv2-ack-each-share.patch)
+Upstream (c6650dd) batches SubmitShares.Success messages, as spec 5.3.13
+allows: up to 10 shares, or whatever has waited when the connector's
+one-second tick finds the batch a second old. AxeOS and HashWatcher time
+each share from submit to its Success, so a Bitaxe sending a share every few
+seconds read 1,000-2,000 ms of "response time" on a LAN round trip of
+milliseconds, and the number stopped showing real network trouble. The patch
+makes the batch size a variable, sv2_success_batch_max, set to 1: each
+accepted share is confirmed as soon as it is accepted. Above 1, upstream's
+batching runs unchanged, and upstream's own batching cases in
+test/sv2_groups.c still run at its size of 10. Its own case checks that a
+lone share is confirmed at once with nothing left for the age flush, and that
+the shipped value is 1; it builds on the grace patch's test helpers, so it
+needs that patch. Errors were always sent at once, and block submission never
+waited on the Success. Applied by default (LS_SV2_ACK_EACH_SHARE_PATCH=1).
+Retire it when upstream makes the batch size configurable.

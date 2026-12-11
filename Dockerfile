@@ -90,6 +90,25 @@ RUN if [ "$LS_SV2_TARGET_GRACE_PATCH" = "1" ]; then \
       && echo "sv2-target-grace.patch" >> /opt/lonestrike-patches; \
     fi
 
+# LoneStrike patch: each accepted SV2 share gets its own SubmitShares.Success
+# as soon as it is accepted. Upstream batches successes (up to 10, spec
+# 5.3.13) and sends a lone share's from a one-second tick, so miners that time
+# a share from submit to Success (AxeOS, HashWatcher) read 1-2 s of latency on
+# a LAN. A home miner sends a share every few seconds, so batching saves next
+# to nothing here. sv2_success_batch_max is 1; above 1 upstream's batching runs
+# unchanged. Errors were always sent at once. Its case in test/sv2_groups.c
+# (run below) builds on the grace patch's helpers, so it needs that patch.
+# sha256-guarded like the patches above.
+ARG LS_SV2_ACK_EACH_SHARE_PATCH=1
+COPY sv2-ack-each-share.patch /tmp/sv2-ack-each-share.patch
+RUN if [ "$LS_SV2_ACK_EACH_SHARE_PATCH" = "1" ]; then \
+      echo "87b8dc7a1b2fe48ef435da49f13ea9db3d87d61b7e10d8453a545b62c51d6441  /tmp/sv2-ack-each-share.patch" | sha256sum -c - \
+      && git apply /tmp/sv2-ack-each-share.patch \
+      && grep -q "static unsigned int sv2_success_batch_max = 1;" src/sv2_strat.c \
+      && grep -q "check_ls_ack_each_share();" test/sv2_groups.c \
+      && echo "sv2-ack-each-share.patch" >> /opt/lonestrike-patches; \
+    fi
+
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo
 # and compiles in SHA-NI (x86, now C intrinsics: leaving out yasm no longer
 # stops it), AVX/SSE4 asm or ARMv8 crypto, chosen at build time with no runtime
@@ -112,9 +131,10 @@ RUN ./autogen.sh \
     && strings src/ckpool | grep -q sv2url \
     && src/ckpool --help | grep -q -- --btcsolo \
     && src/ckpool --help | grep -q -- --log-shares \
-    # the retarget grace carries its own cases in test/sv2_groups.c: run them,
-    # so a pin where the patch still applies but no longer works fails here
-    && if grep -qx "sv2-target-grace.patch" /opt/lonestrike-patches; then \
+    # the retarget grace and ack-each-share patches carry their own cases in
+    # test/sv2_groups.c: run them, so a pin where a patch still applies but no
+    # longer works fails here
+    && if grep -qxE "sv2-(target-grace|ack-each-share)\.patch" /opt/lonestrike-patches; then \
          make -C test sv2_groups && test/sv2_groups; \
        fi
 

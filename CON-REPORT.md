@@ -50,3 +50,25 @@ write (e.g. hoisting the V1 block into a shared helper both parsers call).
 
 Thanks again — the unified serverurl[] design with per-entry SV2 flags
 made downstream integration genuinely painless.
+
+---
+
+# Second note — a setting for the SV2 success batch size
+
+Attach: sv2-ack-each-share.patch (makes the batch size a variable, set to 1).
+
+Title: Make SV2 SubmitShares.Success batching configurable
+
+Batching successes (spec 5.3.13) makes sense for a big pool, but on a home
+pool each miner sends a share every few seconds, so a batch usually holds one
+share, and it waits for the one-second tick to find it a second old. Bitaxe
+firmware (AxeOS) and apps like HashWatcher time each share from submit to its
+Success, so home miners on ckpool's SV2 port read 1,000-2,000 ms of "response
+time" on a LAN where the round trip is a few milliseconds, and the number
+stops showing real network trouble. Users ask whether their Wi-Fi is broken.
+
+Would you take a config option for SV2_SUCCESS_BATCH_MAX (and maybe
+SV2_SUCCESS_BATCH_SECS), with today's values as the default? With it set to 1
+every accepted share is confirmed at once. We carry that as a patch for now,
+with a case in test/sv2_groups.c; happy to rework it into whatever shape you
+prefer.
