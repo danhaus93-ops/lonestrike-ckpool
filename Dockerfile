@@ -109,6 +109,20 @@ RUN if [ "$LS_SV2_ACK_EACH_SHARE_PATCH" = "1" ]; then \
       && echo "sv2-ack-each-share.patch" >> /opt/lonestrike-patches; \
     fi
 
+# LoneStrike patch: rented hashrate gets the highdiff port's start and floor
+# (500,000 in LoneStrike) on whichever port it connects to: by its software's
+# name (NiceHash) or a tag in its worker name (.braiins, .nicehash, .rental,
+# .hashpower, .mrr). A named one's difficulty goes out before its first job.
+# Every other miner is untouched. sha256-guarded like the patches above.
+ARG LS_RENTAL_DIFF_PATCH=1
+COPY rental-difficulty.patch /tmp/rental-difficulty.patch
+RUN if [ "$LS_RENTAL_DIFF_PATCH" = "1" ]; then \
+      echo "d86ae77a1f14dee3646edb1fd5c0c7b06194a9607181c3d9761acc657f2c66e6  /tmp/rental-difficulty.patch" | sha256sum -c - \
+      && git apply /tmp/rental-difficulty.patch \
+      && test "$(grep -c "client_apply_rental_diff(client)" src/stratifier.c)" = 2 \
+      && echo "rental-difficulty.patch" >> /opt/lonestrike-patches; \
+    fi
+
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo
 # and compiles in SHA-NI (x86, now C intrinsics: leaving out yasm no longer
 # stops it), AVX/SSE4 asm or ARMv8 crypto, chosen at build time with no runtime

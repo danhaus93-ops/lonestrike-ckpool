@@ -82,3 +82,18 @@ the shipped value is 1; it builds on the grace patch's test helpers, so it
 needs that patch. Errors were always sent at once, and block submission never
 waited on the Success. Applied by default (LS_SV2_ACK_EACH_SHARE_PATCH=1).
 Retire it when upstream makes the batch size configurable.
+
+## Carried patch: rentals on any port (rental-difficulty.patch)
+NiceHash refuses a pool that starts it below a difficulty of 500,000, and
+several PH/s at a home miner's start (10,000) is hundreds of shares a second.
+Upstream's answer is a highdiff port (above 4000: LoneStrike's 4334), where
+`highdiff` is everyone's start and floor. Since r7 (LoneStrike 3.9.32) a client
+on any other port gets the same if it is rented hashrate: its software calls
+itself NiceHash, or its worker name has a tag the renter chose (.braiins,
+.nicehash, .rental, .hashpower, .mrr). A named one's `mining.set_difficulty`
+goes out before its first job. Nothing changes for any other client, or on the
+highdiff port, or for SV2 (a channel's difficulty comes from the hashrate it
+declares). The dashboard's rental card goes by the same tags
+(danhaus93-solostrike: api/src/rental.js, ui/src/rental.js): keep them alike.
+Blocks are not involved: submission_diff() tests every share against the
+network first. Applied by default (LS_RENTAL_DIFF_PATCH=1).

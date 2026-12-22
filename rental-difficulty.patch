@@ -1,0 +1,112 @@
+LoneStrike: rented hashrate on any port.
+
+NiceHash refuses a pool that starts it below a difficulty of 500,000, and
+several PH/s would send hundreds of shares a second at a home miner's starting
+difficulty. A highdiff port (above 4000: LoneStrike's 4334) has always given a
+rental "highdiff" as its start and its floor. With this patch a client on any
+other port gets the same if it is rented hashrate: its software calls itself
+NiceHash, or its worker name has a rental tag (.braiins, .nicehash, .rental,
+.hashpower, .mrr), which the renter chooses. A name's difficulty goes out
+before the first job, so no share is mined at the lower one. Difficulty is each
+connection's own: every other miner on the port starts and runs as before.
+Blocks are not involved: submission_diff() tests every share against the
+network first, whatever its client's difficulty is.
+
+diff --git a/src/stratifier.c b/src/stratifier.c
+index af022359..3a842b68 100644
+--- a/src/stratifier.c
++++ b/src/stratifier.c
+@@ -329,6 +329,7 @@ struct stratum_instance {
+ 	time_t disconnected_time; /* Time this instance disconnected */
+ 
+ 	int64_t suggest_diff; /* Stratum client suggested diff */
++	bool rental; /* LoneStrike: rented hashrate, see client_apply_rental_diff() */
+ 	double best_diff; /* Best share found by this instance */
+ 
+ 	sdata_t *sdata; /* Which sdata this client is bound to */
+@@ -5969,6 +5970,47 @@ static yyjson_mut_doc *yyjson_string(const char *msg)
+ 	return doc;
+ }
+ 
++/* LoneStrike: rented hashrate, on whichever port it connects to.
++ *
++ * NiceHash refuses a pool that starts it below a difficulty of 500,000, and
++ * several PH/s would send hundreds of shares a second at a home miner's start.
++ * A highdiff port (above 4000) has always given rentals theirs; this gives the
++ * same start and floor, ckpool.highdiff, to a client on any other port that is
++ * rented hashrate: by its software's name (NiceHash sends "NiceHash/1.0.0"),
++ * or by a worker name with one of the tags below ("<address>.braiins"), which
++ * the renter chooses. Difficulty is each connection's own, so every other
++ * miner on the port is unaffected.
++ *
++ * The dashboard shows its rental card by the same tags (danhaus93-solostrike:
++ * api/src/rental.js, ui/src/rental.js); keep them alike.
++ *
++ * Returns true if the client's difficulty changed and must be sent to it. */
++static bool client_apply_rental_diff(stratum_instance_t *client)
++{
++	static const char * const tags[] = { ".braiins", ".hashpower", ".nicehash", ".rental", ".mrr" };
++	bool rental = false;
++	unsigned int i;
++
++	if (client->rental || client->sv2 || ckpool.proxy || ckpool.node)
++		return false;
++	if (client->useragent && strcasestr(client->useragent, "nicehash"))
++		rental = true;
++	for (i = 0; !rental && client->workername && i < sizeof(tags) / sizeof(tags[0]); i++)
++		rental = strcasestr(client->workername, tags[i]) != NULL;
++	if (!rental)
++		return false;
++
++	client->rental = true;
++	if (client->suggest_diff < ckpool.highdiff)
++		client->suggest_diff = ckpool.highdiff;
++	if (client->diff >= client->suggest_diff)
++		return false;
++	client->diff = client->old_diff = client->start_diff = client->suggest_diff;
++	LOGNOTICE("Client %s %s is rented hashrate: its difficulty starts at %"PRId64,
++		  client->identity, client->workername ? : client->useragent, client->diff);
++	return true;
++}
++
+ /* Extranonce1 must be set here. Needs to be entered with client holding a ref
+  * count. */
+ static yyjson_mut_doc *parse_subscribe(stratum_instance_t *client, const int64_t client_id,
+@@ -6033,6 +6075,9 @@ static yyjson_mut_doc *parse_subscribe(stratum_instance_t *client, const int64_t
+ 	if (strcasestr(client->useragent, "gminer"))
+ 		client->messages = true;
+ 
++	/* NiceHash, by its software's name; init_client() sends its diff */
++	client_apply_rental_diff(client);
++
+ 	/* We got what we needed */
+ 	if (ckpool.node)
+ 		return NULL;
+@@ -6751,6 +6796,11 @@ static bool parse_authorise(stratum_instance_t *client, yyjson_mut_val *params_v
+ 	if (!ckpool.remote || ckpool.btcsolo)
+ 		client_auth(client, user, ret);
+ out:
++	/* A rental known by its worker name: its difficulty goes out ahead of
++	 * its first job, which is then already mined at it */
++	if (ret && !client->remote && client_apply_rental_diff(client))
++		stratum_send_diff(client->sdata, client);
++
+ 	if (ckpool.btcsolo && ret && !client->remote) {
+ 		sdata_t *sdata = ckpool.sdata;
+ 		workbase_t *wb;
+@@ -8896,11 +8946,11 @@ static void suggest_diff(stratum_instance_t *client, const char *method,
+ 		sdiff = 1000000000000000000LL;
+ 	}
+ 	/* Clamp suggest diff to global pool mindiff, or to highdiff on a
+-	 * highdiff port, since suggest_diff replaces the highdiff floor set
+-	 * when the client connected. */
++	 * highdiff port or for a rental on any other, since suggest_diff
++	 * replaces the highdiff floor set when the client connected. */
+ 	mindiff = ckpool.mindiff;
+-	if (ckpool.server_highdiff && ckpool.server_highdiff[client->server] &&
+-	    ckpool.highdiff > mindiff)
++	if (((ckpool.server_highdiff && ckpool.server_highdiff[client->server]) ||
++	     client->rental) && ckpool.highdiff > mindiff)
+ 		mindiff = ckpool.highdiff;
+ 	if (sdiff < mindiff)
+ 		sdiff = mindiff;
