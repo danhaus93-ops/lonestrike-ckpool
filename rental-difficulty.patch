@@ -13,7 +13,7 @@ Blocks are not involved: submission_diff() tests every share against the
 network first, whatever its client's difficulty is.
 
 diff --git a/src/stratifier.c b/src/stratifier.c
-index af022359..3a842b68 100644
+index af022359..3685be72 100644
 --- a/src/stratifier.c
 +++ b/src/stratifier.c
 @@ -329,6 +329,7 @@ struct stratum_instance {
@@ -40,7 +40,7 @@ index af022359..3a842b68 100644
 + * miner on the port is unaffected.
 + *
 + * The dashboard shows its rental card by the same tags (danhaus93-solostrike:
-+ * api/src/rental.js, ui/src/rental.js); keep them alike.
++ * api/src/rentals.js); keep them alike.
 + *
 + * Returns true if the client's difficulty changed and must be sent to it. */
 +static bool client_apply_rental_diff(stratum_instance_t *client)

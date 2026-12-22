@@ -1,0 +1,32 @@
+LoneStrike: one stratum sender.
+
+Upstream starts half as many "ssender" threads as there are CPUs, and all of
+them take from one queue. A client is sent its difficulty and then its first
+job; with two senders the job can be passed on first. A miner that gets its job
+first mines it at the difficulty it had until then: 1. A home miner's next job
+puts that right without anyone noticing. A rental of several PH/s sends
+thousands of shares a second until then, up to 30 seconds, and a marketplace
+may turn the pool down for it. On 8 CPUs up to 1 in 100 rentals connecting
+together got theirs in the wrong order; with one sender, none of 30,000 did.
+
+One is enough: a sender adds the client to a message and hands it to the
+connector, which was always one thread. Applies after rental-difficulty.patch.
+
+diff --git a/src/stratifier.c b/src/stratifier.c
+index 3685be72..d11e550f 100644
+--- a/src/stratifier.c
++++ b/src/stratifier.c
+@@ -11549,7 +11549,12 @@ void *stratifier(void *arg)
+ 	threads = sysconf(_SC_NPROCESSORS_ONLN) / 2 ? : 1;
+ 	sdata->updateq = create_ckmsgq("updater", &block_update);
+ 	sdata->sshareq = create_ckmsgqs("sprocessor", &sshare_process, threads);
+-	sdata->ssends = create_ckmsgqs("ssender", &ssend_process, threads);
++	/* LoneStrike: one sender, not several. Two of them could put a client's
++	 * messages into the connector's queue in the wrong order: up to 1 in 100
++	 * rentals got its first job ahead of the difficulty it was meant to be
++	 * mined at, and then mined at 1 until its next job, up to 30 s later. All
++	 * a sender does is tag a message with its client and pass it on. */
++	sdata->ssends = create_ckmsgqs("ssender", &ssend_process, 1);
+ 	sdata->sauthq = create_ckmsgq("authoriser", &sauth_process);
+ 	sdata->stxnq = create_ckmsgq("stxnq", &send_transactions);
+ 	sdata->srecvs = create_ckmsgqs("sreceiver", &srecv_process, threads);

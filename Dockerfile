@@ -117,10 +117,23 @@ RUN if [ "$LS_SV2_ACK_EACH_SHARE_PATCH" = "1" ]; then \
 ARG LS_RENTAL_DIFF_PATCH=1
 COPY rental-difficulty.patch /tmp/rental-difficulty.patch
 RUN if [ "$LS_RENTAL_DIFF_PATCH" = "1" ]; then \
-      echo "d86ae77a1f14dee3646edb1fd5c0c7b06194a9607181c3d9761acc657f2c66e6  /tmp/rental-difficulty.patch" | sha256sum -c - \
+      echo "a19eefd74e741eff8bfdc530ad6edf9ec4aeac8081e2bb4a3fe8c1acd81511f4  /tmp/rental-difficulty.patch" | sha256sum -c - \
       && git apply /tmp/rental-difficulty.patch \
       && test "$(grep -c "client_apply_rental_diff(client)" src/stratifier.c)" = 2 \
       && echo "rental-difficulty.patch" >> /opt/lonestrike-patches; \
+    fi
+
+# LoneStrike patch: one stratum sender thread, so a client's difficulty can't be
+# overtaken by its first job (with several, up to 1 in 100 rentals mined their
+# first job at a difficulty of 1). sha256-guarded like the patches above; its
+# context has rental-difficulty.patch before it, so it needs that patch.
+ARG LS_ONE_SENDER_PATCH=1
+COPY one-sender.patch /tmp/one-sender.patch
+RUN if [ "$LS_ONE_SENDER_PATCH" = "1" ]; then \
+      echo "29f38c6fb1eea08251ef047a0c4b4774591ea52c25bc248e975ba799a6458f76  /tmp/one-sender.patch" | sha256sum -c - \
+      && git apply /tmp/one-sender.patch \
+      && grep -q 'create_ckmsgqs("ssender", &ssend_process, 1)' src/stratifier.c \
+      && echo "one-sender.patch" >> /opt/lonestrike-patches; \
     fi
 
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo

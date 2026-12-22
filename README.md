@@ -94,6 +94,19 @@ itself NiceHash, or its worker name has a tag the renter chose (.braiins,
 goes out before its first job. Nothing changes for any other client, or on the
 highdiff port, or for SV2 (a channel's difficulty comes from the hashrate it
 declares). The dashboard's rental card goes by the same tags
-(danhaus93-solostrike: api/src/rental.js, ui/src/rental.js): keep them alike.
+(danhaus93-solostrike: api/src/rentals.js): keep them alike.
 Blocks are not involved: submission_diff() tests every share against the
 network first. Applied by default (LS_RENTAL_DIFF_PATCH=1).
+
+## Carried patch: one stratum sender (one-sender.patch)
+Upstream starts half as many sender threads as there are CPUs, all taking from
+one queue. A client is sent its difficulty, then its first job; with two senders
+the job can overtake the difficulty, and is then mined at 1. For a home miner
+that is over with its next job. A rental of several PH/s sends thousands of
+shares a second until then (up to 30 s). Measured on 8 CPUs with rentals
+connecting 8 to 40 at a time: up to 1 in 100 in the wrong order, and none of
+30,000 with one sender. Since r8 (LoneStrike 3.9.32) there is one. It only adds the
+client to a message and hands it to the connector, which was always one thread;
+shares and blocks don't pass through it. Applied by default
+(LS_ONE_SENDER_PATCH=1); it needs rental-difficulty.patch before it. Retire it
+if upstream keeps each client's messages in order.

@@ -25,6 +25,10 @@ on:
         description: "Apply rental-difficulty.patch (a rental gets the highdiff start and floor on any port, by its software or its worker name)"
         type: boolean
         default: true
+      one_sender_patch:
+        description: "Apply one-sender.patch (a client's difficulty always goes out before its first job; needs rental-difficulty.patch)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -61,6 +65,7 @@ jobs:
             LS_SV2_TARGET_GRACE_PATCH=${{ inputs.sv2_target_grace_patch && '1' || '0' }}
             LS_SV2_ACK_EACH_SHARE_PATCH=${{ inputs.sv2_ack_each_share_patch && '1' || '0' }}
             LS_RENTAL_DIFF_PATCH=${{ inputs.rental_diff_patch && '1' || '0' }}
+            LS_ONE_SENDER_PATCH=${{ inputs.one_sender_patch && '1' || '0' }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/lonestrike-ckpool:${{ inputs.image_tag }}
           labels: |
