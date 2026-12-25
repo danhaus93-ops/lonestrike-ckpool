@@ -112,3 +112,12 @@ client to a message and hands it to the connector, which was always one thread;
 shares and blocks don't pass through it. Applied by default
 (LS_ONE_SENDER_PATCH=1); it needs rental-difficulty.patch before it. Retire it
 if upstream keeps each client's messages in order.
+
+## Carried patch: hashrates with five digits (finer-rates.patch)
+Upstream writes the hashrates in its status files with three digits ("%.3g").
+LoneStrike shows two digits after the point, so 100.11 TH/s read 100, and
+between 10 and 100 TH/s the second digit was always a 0. Since r10 (LoneStrike
+3.9.47) there are five, which cover every size. It is one number format in one
+function; shares, difficulty and blocks don't pass through it, and the engine
+reads the files back with strtod, so either form loads. Applied by default
+(LS_FINER_RATES_PATCH=1).

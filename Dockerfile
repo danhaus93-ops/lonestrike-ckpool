@@ -136,6 +136,19 @@ RUN if [ "$LS_ONE_SENDER_PATCH" = "1" ]; then \
       && echo "one-sender.patch" >> /opt/lonestrike-patches; \
     fi
 
+# LoneStrike patch: the status files write a hashrate with five digits instead
+# of three, so the dashboard's two digits after the point are real ones at any
+# size (100.11T was 100T, 65.14T was 65.1T). One number format in one function;
+# nothing about shares or blocks. sha256-guarded like the patches above.
+ARG LS_FINER_RATES_PATCH=1
+COPY finer-rates.patch /tmp/finer-rates.patch
+RUN if [ "$LS_FINER_RATES_PATCH" = "1" ]; then \
+      echo "698df3ca9befa2ad922d80e5767a2b54661e2ca46d93e6ca383785f577515ab1  /tmp/finer-rates.patch" | sha256sum -c - \
+      && git apply /tmp/finer-rates.patch \
+      && grep -q '"%.5g%s", dval, suffix' src/libckpool.c \
+      && echo "finer-rates.patch" >> /opt/lonestrike-patches; \
+    fi
+
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo
 # and compiles in SHA-NI (x86, now C intrinsics: leaving out yasm no longer
 # stops it), AVX/SSE4 asm or ARMv8 crypto, chosen at build time with no runtime

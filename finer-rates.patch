@@ -1,0 +1,28 @@
+LoneStrike: hashrates with five digits.
+
+ckpool writes the hashrates in its status files (pool.status, users/<address>)
+as "%.3g": three digits. LoneStrike shows two digits after the point, so from
+100 up there was nothing to show (100.11 TH/s read 100T, 973.42 GH/s 973G), and
+between 10 and 100 the second one was always 0 (65.14 TH/s read 65.1T). Five
+digits cover every size. The engine reads the same numbers back when it starts
+(dsps_from_key: strtod and the letter), so a restart loses less of them, too.
+
+Only how a number is written: nothing about shares, difficulty or blocks.
+
+diff --git a/src/libckpool.c b/src/libckpool.c
+index c47ba096..8f69b098 100644
+--- a/src/libckpool.c
++++ b/src/libckpool.c
+@@ -2718,8 +2718,11 @@ void suffix_string(double val, char *buf, size_t bufsiz, int sigdigits)
+ 	}
+ 
+ 	if (!sigdigits) {
++		/* LoneStrike: five digits, not three. This is what the status files
++		 * say, and the dashboard shows two digits after the point: 973.42G
++		 * was 973G, 100.11T was 100T, and 65.14T was 65.1T. */
+ 		if (decimal)
+-			snprintf(buf, bufsiz, "%.3g%s", dval, suffix);
++			snprintf(buf, bufsiz, "%.5g%s", dval, suffix);
+ 		else
+ 			snprintf(buf, bufsiz, "%d%s", (unsigned int)dval, suffix);
+ 	} else {
