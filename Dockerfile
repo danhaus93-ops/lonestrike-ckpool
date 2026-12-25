@@ -117,7 +117,7 @@ RUN if [ "$LS_SV2_ACK_EACH_SHARE_PATCH" = "1" ]; then \
 ARG LS_RENTAL_DIFF_PATCH=1
 COPY rental-difficulty.patch /tmp/rental-difficulty.patch
 RUN if [ "$LS_RENTAL_DIFF_PATCH" = "1" ]; then \
-      echo "a19eefd74e741eff8bfdc530ad6edf9ec4aeac8081e2bb4a3fe8c1acd81511f4  /tmp/rental-difficulty.patch" | sha256sum -c - \
+      echo "c402ffa8e8e223245550cacfe944b02ac4dd2e8bc9f820ac98e5ee69f87f01eb  /tmp/rental-difficulty.patch" | sha256sum -c - \
       && git apply /tmp/rental-difficulty.patch \
       && test "$(grep -c "client_apply_rental_diff(client)" src/stratifier.c)" = 2 \
       && echo "rental-difficulty.patch" >> /opt/lonestrike-patches; \

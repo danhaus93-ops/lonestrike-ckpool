@@ -91,7 +91,9 @@ Upstream's answer is a highdiff port (above 4000: LoneStrike's 4334), where
 on any other port gets the same if it is rented hashrate: its software calls
 itself NiceHash, or its worker name has a tag the renter chose (.braiins,
 .nicehash, .rental, .hashpower, .mrr). A named one's `mining.set_difficulty`
-goes out before its first job. Nothing changes for any other client, or on the
+goes out before its first job. Since r9 (LoneStrike 3.9.46) a letter after
+.mrr makes it another name: a home miner called .MrRobot used to start at
+500,000, too. Nothing changes for any other client, or on the
 highdiff port, or for SV2 (a channel's difficulty comes from the hashrate it
 declares). The dashboard's rental card goes by the same tags
 (danhaus93-solostrike: api/src/rentals.js): keep them alike.

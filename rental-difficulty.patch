@@ -6,17 +6,26 @@ difficulty. A highdiff port (above 4000: LoneStrike's 4334) has always given a
 rental "highdiff" as its start and its floor. With this patch a client on any
 other port gets the same if it is rented hashrate: its software calls itself
 NiceHash, or its worker name has a rental tag (.braiins, .nicehash, .rental,
-.hashpower, .mrr), which the renter chooses. A name's difficulty goes out
+.hashpower, .mrr), which the renter chooses. Since r9 a letter after .mrr makes
+it another name: a home miner called .MrRobot is no rental. A name's difficulty goes out
 before the first job, so no share is mined at the lower one. Difficulty is each
 connection's own: every other miner on the port starts and runs as before.
 Blocks are not involved: submission_diff() tests every share against the
 network first, whatever its client's difficulty is.
 
 diff --git a/src/stratifier.c b/src/stratifier.c
-index af022359..3685be72 100644
+index af022359..49cec460 100644
 --- a/src/stratifier.c
 +++ b/src/stratifier.c
-@@ -329,6 +329,7 @@ struct stratum_instance {
+@@ -14,6 +14,7 @@
+ #include <sys/stat.h>
+ #include <sys/time.h>
+ #include <sys/types.h>
++#include <ctype.h>
+ #include <dirent.h>
+ #include <fcntl.h>
+ #include <float.h>
+@@ -329,6 +330,7 @@ struct stratum_instance {
  	time_t disconnected_time; /* Time this instance disconnected */
  
  	int64_t suggest_diff; /* Stratum client suggested diff */
@@ -24,10 +33,32 @@ index af022359..3685be72 100644
  	double best_diff; /* Best share found by this instance */
  
  	sdata_t *sdata; /* Which sdata this client is bound to */
-@@ -5969,6 +5970,47 @@ static yyjson_mut_doc *yyjson_string(const char *msg)
+@@ -5969,6 +5971,62 @@ static yyjson_mut_doc *yyjson_string(const char *msg)
  	return doc;
  }
  
++/* Does a worker's name say it is a rental? A tag counts however the name goes
++ * on after it (".braiins2", ".rental_a"). "mrr" is short, and the start of other
++ * names (".MrRobot"), so no letter may follow that one. */
++static bool rental_name(const char *name)
++{
++	static const char * const tags[] = { ".braiins", ".hashpower", ".nicehash", ".rental" };
++	unsigned int i;
++
++	if (!name)
++		return false;
++	for (i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
++		if (strcasestr(name, tags[i]))
++			return true;
++	}
++	while ((name = strcasestr(name, ".mrr"))) {
++		name += 4;
++		if (!isalpha((unsigned char)*name))
++			return true;
++	}
++	return false;
++}
++
 +/* LoneStrike: rented hashrate, on whichever port it connects to.
 + *
 + * NiceHash refuses a pool that starts it below a difficulty of 500,000, and
@@ -35,7 +66,7 @@ index af022359..3685be72 100644
 + * A highdiff port (above 4000) has always given rentals theirs; this gives the
 + * same start and floor, ckpool.highdiff, to a client on any other port that is
 + * rented hashrate: by its software's name (NiceHash sends "NiceHash/1.0.0"),
-+ * or by a worker name with one of the tags below ("<address>.braiins"), which
++ * or by a worker name with one of the tags above ("<address>.braiins"), which
 + * the renter chooses. Difficulty is each connection's own, so every other
 + * miner on the port is unaffected.
 + *
@@ -45,17 +76,10 @@ index af022359..3685be72 100644
 + * Returns true if the client's difficulty changed and must be sent to it. */
 +static bool client_apply_rental_diff(stratum_instance_t *client)
 +{
-+	static const char * const tags[] = { ".braiins", ".hashpower", ".nicehash", ".rental", ".mrr" };
-+	bool rental = false;
-+	unsigned int i;
-+
 +	if (client->rental || client->sv2 || ckpool.proxy || ckpool.node)
 +		return false;
-+	if (client->useragent && strcasestr(client->useragent, "nicehash"))
-+		rental = true;
-+	for (i = 0; !rental && client->workername && i < sizeof(tags) / sizeof(tags[0]); i++)
-+		rental = strcasestr(client->workername, tags[i]) != NULL;
-+	if (!rental)
++	if (!rental_name(client->workername) &&
++	    !(client->useragent && strcasestr(client->useragent, "nicehash")))
 +		return false;
 +
 +	client->rental = true;
@@ -72,7 +96,7 @@ index af022359..3685be72 100644
  /* Extranonce1 must be set here. Needs to be entered with client holding a ref
   * count. */
  static yyjson_mut_doc *parse_subscribe(stratum_instance_t *client, const int64_t client_id,
-@@ -6033,6 +6075,9 @@ static yyjson_mut_doc *parse_subscribe(stratum_instance_t *client, const int64_t
+@@ -6033,6 +6091,9 @@ static yyjson_mut_doc *parse_subscribe(stratum_instance_t *client, const int64_t
  	if (strcasestr(client->useragent, "gminer"))
  		client->messages = true;
  
@@ -82,7 +106,7 @@ index af022359..3685be72 100644
  	/* We got what we needed */
  	if (ckpool.node)
  		return NULL;
-@@ -6751,6 +6796,11 @@ static bool parse_authorise(stratum_instance_t *client, yyjson_mut_val *params_v
+@@ -6751,6 +6812,11 @@ static bool parse_authorise(stratum_instance_t *client, yyjson_mut_val *params_v
  	if (!ckpool.remote || ckpool.btcsolo)
  		client_auth(client, user, ret);
  out:
@@ -94,7 +118,7 @@ index af022359..3685be72 100644
  	if (ckpool.btcsolo && ret && !client->remote) {
  		sdata_t *sdata = ckpool.sdata;
  		workbase_t *wb;
-@@ -8896,11 +8946,11 @@ static void suggest_diff(stratum_instance_t *client, const char *method,
+@@ -8896,11 +8962,11 @@ static void suggest_diff(stratum_instance_t *client, const char *method,
  		sdiff = 1000000000000000000LL;
  	}
  	/* Clamp suggest diff to global pool mindiff, or to highdiff on a
