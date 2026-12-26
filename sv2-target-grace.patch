@@ -1,8 +1,8 @@
 diff --git a/src/sv2_strat.c b/src/sv2_strat.c
-index f1a4e72a..980f04bd 100644
+index 9bed0029..e57e68cc 100644
 --- a/src/sv2_strat.c
 +++ b/src/sv2_strat.c
-@@ -142,6 +142,7 @@ struct sv2_share_job {
+@@ -147,6 +147,7 @@ struct sv2_share_job {
  
  struct sv2_job_slot {
  	double diff;	/* immutable once this job is activated */
@@ -10,26 +10,26 @@ index f1a4e72a..980f04bd 100644
  	uint32_t job_id;
  	int64_t workbase_id;
  	bool used;
-@@ -176,6 +177,10 @@ struct sv2_channel {
+@@ -187,6 +188,10 @@ struct sv2_channel {
  	char user_identity[SV2_MAX_STR_LEN + 1];
  	double diff;
  	double advertised_diff;	/* last target queued on the wire */
 +	/* LoneStrike: the target advertised before that one, and a counter of
-+	 * target changes, like V1's old_diff and diff_change_job_id */
++	 * target changes: V1 keeps such a history in diff_changes */
 +	double prev_advertised_diff;
 +	uint32_t target_gen;
  	mutex_t publish_lock;	/* order target and job publication */
  	double min_diff;	/* highdiff-port floor (0 = none), see server_diff_floor() */
  	uint8_t enonce1[16];
-@@ -375,6 +380,7 @@ static void channel_note_job_locked(struct sv2_channel *ch, uint32_t job_id,
- 	slot->job_id = job_id;
- 	slot->workbase_id = workbase_id;
- 	slot->diff = ch->advertised_diff;
+@@ -456,6 +461,7 @@ static void channel_note_job_locked(struct sv2_channel *ch, uint32_t job_id,
+ 	slot->diff = custom && custom_job ?
+ 		channel_custom_diff_locked(ch, custom_job->work_id, custom_job->prev_hash) :
+ 		ch->advertised_diff;
 +	slot->target_gen = ch->target_gen;
  	slot->used = true;
  	slot->custom = custom;
  	slot->version = version;
-@@ -404,8 +410,30 @@ static bool channel_lookup_job_locked(struct sv2_channel *ch, uint32_t job_id,
+@@ -485,8 +491,30 @@ static bool channel_lookup_job_locked(struct sv2_channel *ch, uint32_t job_id,
  	for (i = 0; i < SV2_JOB_RING; i++) {
  		if (ch->jobs[i].used && ch->jobs[i].job_id == job_id) {
  			*wb_out = ch->jobs[i].workbase_id;
@@ -48,7 +48,7 @@ index f1a4e72a..980f04bd 100644
 +				 * rejected as difficulty-too-low. */
 +				if (ch->advertised_diff > 0 && ch->advertised_diff < diff)
 +					diff = ch->advertised_diff;
-+				/* And, like V1's old_diff, the target before that
++				/* And, as V1's diff_changes do, the target before that
 +				 * one for jobs sent before the last change: when
 +				 * vardiff eases and then raises the target while a
 +				 * job is still being mined, shares found at the
@@ -62,7 +62,7 @@ index f1a4e72a..980f04bd 100644
  			if (custom_out)
  				*custom_out = ch->jobs[i].custom;
  			if (cj_out && ch->jobs[i].custom)
-@@ -1288,6 +1316,10 @@ static void push_set_target(struct sv2_channel *ch)
+@@ -1393,6 +1421,10 @@ static void push_set_target(struct sv2_channel *ch)
  		diff = ch->diff = channel_target(wire_target, diff, max_target);
  	else
  		target_from_diff(wire_target, diff);
@@ -74,7 +74,7 @@ index f1a4e72a..980f04bd 100644
  	mutex_unlock(&sv2_lock);
  
 diff --git a/test/sv2_groups.c b/test/sv2_groups.c
-index b009f151..454cf8d7 100644
+index 6a2bcf20..9ad3b6d7 100644
 --- a/test/sv2_groups.c
 +++ b/test/sv2_groups.c
 @@ -368,6 +368,87 @@ static void check_job_targets(bool extended)
@@ -165,7 +165,7 @@ index b009f151..454cf8d7 100644
  static void check_custom_request(struct sv2_set_custom_mining_job *req, bool accept)
  {
  	uint8_t payload[65536], *frame, *reply;
-@@ -1320,6 +1401,8 @@ int main(void)
+@@ -1341,6 +1422,8 @@ int main(void)
  	}
  	check_job_targets(false);
  	check_job_targets(true);

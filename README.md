@@ -122,27 +122,21 @@ function; shares, difficulty and blocks don't pass through it, and the engine
 reads the files back with strtod, so either form loads. Applied by default
 (LS_FINER_RATES_PATCH=1).
 
-## Carried patch: broken worker names (bad-names.patch)
-SV2 carries a miner's name as raw bytes, and up to ckpool 1.9.0 the pool took
-any of them. A name that is not valid UTF-8 can't be written into the stats
-files: the JSON writer refuses the whole document, and the pool then emptied
-the file it was about to replace and crashed on the missing text. One share from
-such a miner was enough, at the next stats write (once a minute); every miner on
-that address lost its saved hashrates, share counts and best share with the
-file. Shown on r10 on December 25th 2026: segmentation fault, user file 0 bytes.
-V1 names come out of JSON, which is always valid UTF-8, so only the SV2 port was
-open to it. Blocks already submitted were never at risk.
+## Carried patch: SV2 names in any alphabet (sv2-names.patch)
+SV2 carries a miner's name as raw bytes. Up to ckpool 1.9.0 a name that is not
+valid UTF-8 crashed the pool at the next stats write and emptied that address's
+stats file (r11 carried upstream's fix as bad-names.patch). Since 1.9.1 the fix
+is in ckpool itself, which now takes only printable ASCII as an SV2 name, as the
+spec says. V1 takes any name, and so did SV2 until now: a miner called "Büro" or
+"矿工" would stop mining with the update. This patch takes every SV2 name that is
+valid UTF-8 and refuses the rest. Its cases are in test/sv2_groups.c, which the
+image build runs. Applied by default (LS_SV2_NAMES_PATCH=1).
 
-The fix is upstream's own, from 1.9.1: b4d8ce97 (a failed write leaves the old
-file alone, and stats are written so that they can always be read back),
-2b1d5acd (the same for the block, share and pool.status lines) and 25c31848
-(a long name is never cut in the middle of a character). There is one
-difference. Upstream now takes only printable ASCII as an SV2 name, as the spec
-says; ours takes every name that is valid UTF-8 and refuses the rest, so a miner
-called "Büro" or "矿工" that mines today still does after the update. The SV2
-share log line of sv2-sharelog.patch is written the same tolerant way.
-
-Its cases are in test/sv2_groups.c (names over SV2) and test/api_handlers.c
-(stats files); the image build runs both. Since r11. Applied by default
-(LS_BAD_NAMES_PATCH=1), on top of the others. With a pin of 1.9.1 or later only
-the UTF-8 part is left to carry.
+## ckpool 1.9.2
+What changed for our patches with this pin (from c6650dd, 51 commits earlier):
+sv2-sharelog and sv2-ack-each-share only moved. sv2-target-grace: upstream
+rewrote the line that notes a job's difficulty (work a miner declares itself
+keeps its first one); ours sits after it. rental-difficulty: V1 clients now have
+a history of their last 16 difficulties instead of one old one, so a rental's
+start goes in through init_client_diff(). bad-names.patch is replaced by
+sv2-names.patch.

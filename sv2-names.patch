@@ -1,0 +1,92 @@
+diff --git a/src/sv2_strat.c b/src/sv2_strat.c
+index 3002ed24..6ea14008 100644
+--- a/src/sv2_strat.c
++++ b/src/sv2_strat.c
+@@ -1535,20 +1535,46 @@ static bool client_live_locked(const struct sv2_client *c)
+ 	return live == c;
+ }
+ 
+-/* user_identity is a STR0_255, which may only hold printable ASCII (sv2-spec
+- * 03). Other bytes would also give a worker name that is not valid UTF-8,
+- * which the stats files cannot be written with. */
++/* LoneStrike: SV2 decodes user_identity with any bytes but NUL, and one that is
++ * not valid UTF-8 gives a worker name the stats files cannot be written with.
++ * V1 names come out of JSON, which is always valid UTF-8. Upstream takes only
++ * printable ASCII here, as the spec says of a STR0_255; miners already named
++ * with an accent keep working on LoneStrike. */
+ static const char *sv2_identity_error(const char *identity)
+ {
+-	const unsigned char *p;
+-	const char *err;
++	const unsigned char *p = (const unsigned char *)identity;
++	const char *err = workername_error(identity);
+ 
+-	err = workername_error(identity);
+ 	if (err)
+ 		return err;
+-	for (p = (const unsigned char *)identity; *p; p++) {
+-		if (*p < 0x20 || *p > 0x7e)
++	while (*p) {
++		uint32_t cp;
++		int i, more;
++
++		if (*p < 0x80) {
++			p++;
++			continue;
++		}
++		if (*p >= 0xc2 && *p <= 0xdf)
++			more = 1;
++		else if (*p >= 0xe0 && *p <= 0xef)
++			more = 2;
++		else if (*p >= 0xf0 && *p <= 0xf4)
++			more = 3;
++		else
++			return "Invalid character in username";
++		cp = *p & (0x3f >> more);
++		for (i = 1; i <= more; i++) {
++			/* also ends at the terminating NUL */
++			if ((p[i] & 0xc0) != 0x80)
++				return "Invalid character in username";
++			cp = cp << 6 | (p[i] & 0x3f);
++		}
++		/* overlong, a surrogate, or past the last character there is */
++		if ((more == 2 && (cp < 0x800 || (cp >= 0xd800 && cp <= 0xdfff))) ||
++		    (more == 3 && (cp < 0x10000 || cp > 0x10ffff)))
+ 			return "Invalid character in username";
++		p += more + 1;
+ 	}
+ 	return NULL;
+ }
+diff --git a/test/sv2_groups.c b/test/sv2_groups.c
+index 75a73a7c..fb9c7a9e 100644
+--- a/test/sv2_groups.c
++++ b/test/sv2_groups.c
+@@ -1232,11 +1232,15 @@ static void check_protocol_validation(void)
+  * session stub deliberately accepts anything: invalid input must not reach it. */
+ static void check_worker_identities(void)
+ {
+-	/* The last two are fine over SV1 but not printable ASCII, which is all
+-	 * a STR0_255 may hold: invalid UTF-8 made the user stats unwritable */
++	/* The last ones are not valid UTF-8, which made the user stats
++	 * unwritable and took the pool down: a byte no character has, one cut
++	 * short, an overlong one, a surrogate and one past the last there is */
+ 	const char *bad[] = {"", ".", "_", ".worker", "_worker", "user/worker",
+-			     "user.r\xffg", "user.r\xc3\xa9g"};
+-	const char *good[] = {"user", "user.worker", "user_worker", "user.", "user_"};
++			     "user.r\xffg", "user.r\xc3", "user.\xe2\x82", "user.\xc0\xaf",
++			     "user.\xed\xa0\x80", "user.\xf4\x90\x80\x80"};
++	/* LoneStrike: valid ones keep working, whatever the alphabet */
++	const char *good[] = {"user", "user.worker", "user_worker", "user.", "user_",
++			      "user.r\xc3\xa9g", "user.\xe7\x9f\xbf\xe5\xb7\xa5", "user.\xf0\x9f\x94\xa5"};
+ 	struct sv2_setup_connection setup = {0};
+ 	uint8_t payload[512], target[32], *p;
+ 	size_t len;
+@@ -1299,7 +1303,7 @@ static void check_worker_identities(void)
+ 				SV2_MSG_OPEN_STANDARD_MINING_CHANNEL, payload, p - payload, false);
+ 		}
+ 	}
+-	require(sessions == 10, "valid names create sessions");
++	require(sessions == 2 * sizeof(good) / sizeof(good[0]), "valid names create sessions");
+ 	sv2_strat_drop_client(expected_client);
+ 	require(!sessions && !sv2_channels, "identity test cleans up sessions");
+ }

@@ -1,8 +1,8 @@
 diff --git a/src/stratifier.c b/src/stratifier.c
-index 28a71360..af022359 100644
+index ae4b9779..a2238baf 100644
 --- a/src/stratifier.c
 +++ b/src/stratifier.c
-@@ -7844,6 +7844,69 @@ static bool new_share(sdata_t *sdata, const uchar *hash, const int64_t wb_id);
+@@ -8098,6 +8098,70 @@ static bool new_share(sdata_t *sdata, const uchar *hash, const int64_t wb_id, co
  static void check_best_diff(sdata_t *sdata, user_instance_t *user, worker_instance_t *worker,
  			    const double sdiff, stratum_instance_t *client);
  
@@ -60,7 +60,8 @@ index 28a71360..af022359 100644
 +	}
 +	fp = fopen(fname, "ae");
 +	if (likely(fp)) {
-+		if (unlikely(!yyjson_mut_write_fp(fp, doc, YYJSON_WRITE_NEWLINE_AT_END, NULL, NULL)))
++		if (unlikely(!yyjson_mut_write_fp(fp, doc, YYJSON_WRITE_NEWLINE_AT_END |
++						  STATS_WRITE_FLAGS, NULL, NULL)))
 +			LOGERR("Failed to fwrite to %s", fname);
 +		fclose(fp);
 +	} else
@@ -72,7 +73,7 @@ index 28a71360..af022359 100644
  bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
  				 uint32_t ntime, uint32_t nonce, uint32_t version,
  				 const char *nonce2hex_in, double job_diff,
-@@ -7856,6 +7919,7 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
+@@ -8110,6 +8174,7 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
  	uchar hash[32];
  	double sdiff, diff;
  	bool stale = false, result = false;
@@ -80,7 +81,7 @@ index 28a71360..af022359 100644
  	int n2len, expect;
  
  	if (errbuf && errbufsz)
-@@ -7923,6 +7987,8 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
+@@ -8177,6 +8242,8 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
  
  	if (stale) {
  		snprintf(errbuf, errbufsz, "stale-share");
@@ -88,8 +89,8 @@ index 28a71360..af022359 100644
 +				      job_diff, sdiff, hash, false, SE_STALE);
  		/* Stale shares that met the job diff are still work done. */
  		add_submit(client, job_diff, false,
- 			   sdiff >= job_diff && new_share(sdata, hash, workbase_id));
-@@ -7934,6 +8000,8 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
+ 			   sdiff >= job_diff && new_share(sdata, hash, workbase_id, false));
+@@ -8188,6 +8255,8 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
  	 * can't wrap and let any time through */
  	if ((uint32_t)(ntime - wb->ntime32) > 7000) {
  		snprintf(errbuf, errbufsz, "invalid-ntime");
@@ -98,7 +99,7 @@ index 28a71360..af022359 100644
  		put_workbase(sdata, wb);
  		dec_instance_ref(sdata, client);
  		return false;
-@@ -7948,15 +8016,19 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
+@@ -8202,15 +8271,19 @@ bool stratifier_sv2_submit_share(int64_t instance_id, int64_t workbase_id,
  				instance_id, sdiff, diff);
  		} else {
  			snprintf(errbuf, errbufsz, "duplicate-share");

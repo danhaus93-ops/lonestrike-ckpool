@@ -1,5 +1,5 @@
 diff --git a/src/sv2_strat.c b/src/sv2_strat.c
-index 980f04b..f417b76 100644
+index e57e68cc..3002ed24 100644
 --- a/src/sv2_strat.c
 +++ b/src/sv2_strat.c
 @@ -83,6 +83,14 @@ enum sv2_work_src {
@@ -17,7 +17,7 @@ index 980f04b..f417b76 100644
  /* Recent jobs still accepted after tip update (parity with multi-workbase SV1). */
  #define SV2_JOB_RING			8
  
-@@ -920,7 +928,7 @@ static void note_share_success(struct sv2_channel *ch, uint32_t sequence_number,
+@@ -1001,7 +1009,7 @@ static void note_share_success(struct sv2_channel *ch, uint32_t sequence_number,
  	ch->batch_last_seq = sequence_number;
  	ch->batch_shares_sum += share_diff ? share_diff : 1;
  	age = tvdiff(&now, &ch->batch_start);
@@ -27,7 +27,7 @@ index 980f04b..f417b76 100644
  	mutex_unlock(&sv2_lock);
  	if (do_flush)
 diff --git a/test/sv2_groups.c b/test/sv2_groups.c
-index 454cf8d..65e43f8 100644
+index 9ad3b6d7..75a73a7c 100644
 --- a/test/sv2_groups.c
 +++ b/test/sv2_groups.c
 @@ -403,6 +403,66 @@ static void ls_note(struct sv2_channel *ch, uint32_t job_id, int64_t wb)
@@ -97,7 +97,7 @@ index 454cf8d..65e43f8 100644
  /* LoneStrike sv2-target-grace.patch: an SV2 share meets the lowest of its
   * job's target, the current target and, for jobs sent before the last
   * change, the target before it (V1's old_diff). */
-@@ -1391,6 +1451,11 @@ int main(void)
+@@ -1412,6 +1472,11 @@ int main(void)
  	const int lengths[][2] = {{4, 8}, {2, 2}, {8, 8}, {8, 2}};
  	unsigned int i;
  
@@ -109,7 +109,7 @@ index 454cf8d..65e43f8 100644
  	for (i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
  		ckpool.nonce1length = lengths[i][0];
  		ckpool.nonce2length = lengths[i][1];
-@@ -1403,6 +1468,7 @@ int main(void)
+@@ -1424,6 +1489,7 @@ int main(void)
  	check_job_targets(true);
  	check_ls_target_grace(false);
  	check_ls_target_grace(true);

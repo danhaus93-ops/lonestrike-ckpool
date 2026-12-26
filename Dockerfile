@@ -56,7 +56,7 @@ ARG LS_SV2_SHARELOG_PATCH=1
 COPY sv2-sharelog.patch /tmp/sv2-sharelog.patch
 RUN touch /opt/lonestrike-patches \
     && if [ "$LS_SV2_SHARELOG_PATCH" = "1" ]; then \
-      echo "7cb5bf706d82bece262311634134c686adc193cdc7d7a808ea3562a9c5d135f4  /tmp/sv2-sharelog.patch" | sha256sum -c - \
+      echo "358e3fe7caacd134a57f8b26f1513265521e970c73725d04ec033fdb4b993662  /tmp/sv2-sharelog.patch" | sha256sum -c - \
       && git apply /tmp/sv2-sharelog.patch \
       && grep -q "ls_sv2_write_sharelog" src/stratifier.c \
       && echo "sv2-sharelog.patch" >> /opt/lonestrike-patches; \
@@ -83,10 +83,10 @@ RUN touch /opt/lonestrike-patches \
 ARG LS_SV2_TARGET_GRACE_PATCH=1
 COPY sv2-target-grace.patch /tmp/sv2-target-grace.patch
 RUN if [ "$LS_SV2_TARGET_GRACE_PATCH" = "1" ]; then \
-      echo "4132c27d2933c239d780c84022214e7af404deb06886a8b9b23f0d356d89743f  /tmp/sv2-target-grace.patch" | sha256sum -c - \
+      echo "f477ccceb2d18e245aee6ab13b03be20662be5e38406330f6c9f17209991d104  /tmp/sv2-target-grace.patch" | sha256sum -c - \
       && git apply /tmp/sv2-target-grace.patch \
       && grep -q "LoneStrike: accept the lower" src/sv2_strat.c \
-      && grep -q "like V1's old_diff" src/sv2_strat.c \
+      && grep -q "as V1's diff_changes do" src/sv2_strat.c \
       && echo "sv2-target-grace.patch" >> /opt/lonestrike-patches; \
     fi
 
@@ -102,7 +102,7 @@ RUN if [ "$LS_SV2_TARGET_GRACE_PATCH" = "1" ]; then \
 ARG LS_SV2_ACK_EACH_SHARE_PATCH=1
 COPY sv2-ack-each-share.patch /tmp/sv2-ack-each-share.patch
 RUN if [ "$LS_SV2_ACK_EACH_SHARE_PATCH" = "1" ]; then \
-      echo "87b8dc7a1b2fe48ef435da49f13ea9db3d87d61b7e10d8453a545b62c51d6441  /tmp/sv2-ack-each-share.patch" | sha256sum -c - \
+      echo "4d0cab51835e72db1d5370ecaa6ca046805b4661d87b0852868869031a311c5c  /tmp/sv2-ack-each-share.patch" | sha256sum -c - \
       && git apply /tmp/sv2-ack-each-share.patch \
       && grep -q "static unsigned int sv2_success_batch_max = 1;" src/sv2_strat.c \
       && grep -q "check_ls_ack_each_share();" test/sv2_groups.c \
@@ -117,7 +117,7 @@ RUN if [ "$LS_SV2_ACK_EACH_SHARE_PATCH" = "1" ]; then \
 ARG LS_RENTAL_DIFF_PATCH=1
 COPY rental-difficulty.patch /tmp/rental-difficulty.patch
 RUN if [ "$LS_RENTAL_DIFF_PATCH" = "1" ]; then \
-      echo "c402ffa8e8e223245550cacfe944b02ac4dd2e8bc9f820ac98e5ee69f87f01eb  /tmp/rental-difficulty.patch" | sha256sum -c - \
+      echo "442e60a4dc53a5cac6e146c8d7e665029908843a6025750dbd4e40f348da8f15  /tmp/rental-difficulty.patch" | sha256sum -c - \
       && git apply /tmp/rental-difficulty.patch \
       && test "$(grep -c "client_apply_rental_diff(client)" src/stratifier.c)" = 2 \
       && echo "rental-difficulty.patch" >> /opt/lonestrike-patches; \
@@ -130,7 +130,7 @@ RUN if [ "$LS_RENTAL_DIFF_PATCH" = "1" ]; then \
 ARG LS_ONE_SENDER_PATCH=1
 COPY one-sender.patch /tmp/one-sender.patch
 RUN if [ "$LS_ONE_SENDER_PATCH" = "1" ]; then \
-      echo "29f38c6fb1eea08251ef047a0c4b4774591ea52c25bc248e975ba799a6458f76  /tmp/one-sender.patch" | sha256sum -c - \
+      echo "8237075ce5804fee80dd871ffc329d6fdc04426df886d913da8dc1f39a3fba4e  /tmp/one-sender.patch" | sha256sum -c - \
       && git apply /tmp/one-sender.patch \
       && grep -q 'create_ckmsgqs("ssender", &ssend_process, 1)' src/stratifier.c \
       && echo "one-sender.patch" >> /opt/lonestrike-patches; \
@@ -143,29 +143,25 @@ RUN if [ "$LS_ONE_SENDER_PATCH" = "1" ]; then \
 ARG LS_FINER_RATES_PATCH=1
 COPY finer-rates.patch /tmp/finer-rates.patch
 RUN if [ "$LS_FINER_RATES_PATCH" = "1" ]; then \
-      echo "698df3ca9befa2ad922d80e5767a2b54661e2ca46d93e6ca383785f577515ab1  /tmp/finer-rates.patch" | sha256sum -c - \
+      echo "1541d1b9e3eda3396e155877493cb85f3f8aa607d1835af3024ba3b2176ee7f6  /tmp/finer-rates.patch" | sha256sum -c - \
       && git apply /tmp/finer-rates.patch \
       && grep -q '"%.5g%s", dval, suffix' src/libckpool.c \
       && echo "finer-rates.patch" >> /opt/lonestrike-patches; \
     fi
 
-# LoneStrike patch: a worker name that is not valid UTF-8 no longer takes the
-# pool down. SV2 took any bytes for a name; with its first share such a miner
-# crashed the pool at the next stats write, which also emptied the stats file
-# of everybody mining to that address, and Docker's restart met the same name
-# again. This is upstream's own fix from 1.9.1 (b4d8ce97, 2b1d5acd, 25c31848)
-# on this pin, with one difference: upstream now takes only plain ASCII names
-# over SV2, this takes every valid one, so a miner called "Büro" keeps mining.
-# sha256-guarded like the patches above; it goes on top of all of them. Retire
-# the upstream part with a pin of 1.9.1 or later.
-ARG LS_BAD_NAMES_PATCH=1
-COPY bad-names.patch /tmp/bad-names.patch
-RUN if [ "$LS_BAD_NAMES_PATCH" = "1" ]; then \
-      echo "1f6591a135ab4552e4abf31c56dddd44f8caa2fe4d6ec799ccbd1aa165cffa3b  /tmp/bad-names.patch" | sha256sum -c - \
-      && git apply /tmp/bad-names.patch \
-      && test "$(grep -c "STATS_WRITE_FLAGS" src/stratifier.c)" -ge 9 \
-      && test "$(grep -c "sv2_identity_error(" src/sv2_strat.c)" = 4 \
-      && echo "bad-names.patch" >> /opt/lonestrike-patches; \
+# LoneStrike patch: SV2 worker names in any alphabet. Since 1.9.1 upstream takes
+# only plain ASCII there, because a name that is not valid UTF-8 used to crash
+# the pool (its own fix for that is in this pin). This takes every name that is
+# valid UTF-8, as V1 does, so a miner called "Büro" keeps mining, and refuses
+# the rest. sha256-guarded like the patches above; it goes on top of the grace
+# and ack patches.
+ARG LS_SV2_NAMES_PATCH=1
+COPY sv2-names.patch /tmp/sv2-names.patch
+RUN if [ "$LS_SV2_NAMES_PATCH" = "1" ]; then \
+      echo "0ee7ac46ff66d842ae6efe081cf56f617556a3cdfc0919617ea2ddf9fd945f2f  /tmp/sv2-names.patch" | sha256sum -c - \
+      && git apply /tmp/sv2-names.patch \
+      && grep -q "or past the last character there is" src/sv2_strat.c \
+      && echo "sv2-names.patch" >> /opt/lonestrike-patches; \
     fi
 
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo
@@ -196,11 +192,8 @@ RUN ./autogen.sh \
     && if grep -qxE "sv2-(target-grace|ack-each-share)\.patch" /opt/lonestrike-patches; then \
          make -C test sv2_groups && test/sv2_groups; \
        fi \
-    # and upstream's cases for the stats files, which a broken name or number
-    # used to empty
-    && if grep -qx "bad-names.patch" /opt/lonestrike-patches; then \
-         make -C test api_handlers && test/api_handlers; \
-       fi
+    # and upstream's own cases for the stats files and for each job's difficulty
+    && make -C test api_handlers reject_stats && test/api_handlers && test/reject_stats
 
 # ── runtime stage ───────────────────────────────────────────────────────
 FROM ${BASE}
