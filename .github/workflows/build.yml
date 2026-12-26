@@ -33,6 +33,10 @@ on:
         description: "Apply finer-rates.patch (hashrates in the status files with five digits instead of three)"
         type: boolean
         default: true
+      bad_names_patch:
+        description: "Apply bad-names.patch (a worker name that is not valid UTF-8 no longer crashes the pool)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -71,6 +75,7 @@ jobs:
             LS_RENTAL_DIFF_PATCH=${{ inputs.rental_diff_patch && '1' || '0' }}
             LS_ONE_SENDER_PATCH=${{ inputs.one_sender_patch && '1' || '0' }}
             LS_FINER_RATES_PATCH=${{ inputs.finer_rates_patch && '1' || '0' }}
+            LS_BAD_NAMES_PATCH=${{ inputs.bad_names_patch && '1' || '0' }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/lonestrike-ckpool:${{ inputs.image_tag }}
           labels: |

@@ -149,6 +149,25 @@ RUN if [ "$LS_FINER_RATES_PATCH" = "1" ]; then \
       && echo "finer-rates.patch" >> /opt/lonestrike-patches; \
     fi
 
+# LoneStrike patch: a worker name that is not valid UTF-8 no longer takes the
+# pool down. SV2 took any bytes for a name; with its first share such a miner
+# crashed the pool at the next stats write, which also emptied the stats file
+# of everybody mining to that address, and Docker's restart met the same name
+# again. This is upstream's own fix from 1.9.1 (b4d8ce97, 2b1d5acd, 25c31848)
+# on this pin, with one difference: upstream now takes only plain ASCII names
+# over SV2, this takes every valid one, so a miner called "Büro" keeps mining.
+# sha256-guarded like the patches above; it goes on top of all of them. Retire
+# the upstream part with a pin of 1.9.1 or later.
+ARG LS_BAD_NAMES_PATCH=1
+COPY bad-names.patch /tmp/bad-names.patch
+RUN if [ "$LS_BAD_NAMES_PATCH" = "1" ]; then \
+      echo "1f6591a135ab4552e4abf31c56dddd44f8caa2fe4d6ec799ccbd1aa165cffa3b  /tmp/bad-names.patch" | sha256sum -c - \
+      && git apply /tmp/bad-names.patch \
+      && test "$(grep -c "STATS_WRITE_FLAGS" src/stratifier.c)" -ge 9 \
+      && test "$(grep -c "sv2_identity_error(" src/sv2_strat.c)" = 4 \
+      && echo "bad-names.patch" >> /opt/lonestrike-patches; \
+    fi
+
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo
 # and compiles in SHA-NI (x86, now C intrinsics: leaving out yasm no longer
 # stops it), AVX/SSE4 asm or ARMv8 crypto, chosen at build time with no runtime
@@ -176,6 +195,11 @@ RUN ./autogen.sh \
     # longer works fails here
     && if grep -qxE "sv2-(target-grace|ack-each-share)\.patch" /opt/lonestrike-patches; then \
          make -C test sv2_groups && test/sv2_groups; \
+       fi \
+    # and upstream's cases for the stats files, which a broken name or number
+    # used to empty
+    && if grep -qx "bad-names.patch" /opt/lonestrike-patches; then \
+         make -C test api_handlers && test/api_handlers; \
        fi
 
 # ── runtime stage ───────────────────────────────────────────────────────
