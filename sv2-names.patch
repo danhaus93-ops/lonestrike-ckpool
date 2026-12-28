@@ -1,3 +1,37 @@
+diff --git a/src/sv2_codec.c b/src/sv2_codec.c
+index 0e9744e3..1aee6fdb 100644
+--- a/src/sv2_codec.c
++++ b/src/sv2_codec.c
+@@ -299,6 +299,11 @@ void sv2_write_option_u32(uint8_t **p, bool present, uint32_t v)
+ 	sv2_write_u32(p, v);
+ }
+ 
++/* LoneStrike: the strings a miner describes itself with may hold any text but
++ * NUL, as they did up to 1.9.0. NerdQAxe firmware sends its model as the vendor,
++ * and two of its models have a Greek gamma in their names (NerdOCTAXE and
++ * NerdHaxe): refused here, they would get no answer and never connect. The
++ * strings are only logged, and the log keeps control characters out itself. */
+ bool sv2_decode_setup_connection(const uint8_t *payload, uint32_t len,
+ 				 struct sv2_setup_connection *out)
+ {
+@@ -309,12 +314,12 @@ bool sv2_decode_setup_connection(const uint8_t *payload, uint32_t len,
+ 	    !sv2_read_u16(&p, end, &out->min_version) ||
+ 	    !sv2_read_u16(&p, end, &out->max_version) ||
+ 	    !sv2_read_u32(&p, end, &out->flags) ||
+-	    !sv2_read_str0_255(&p, end, out->endpoint_host, sizeof(out->endpoint_host)) ||
++	    !read_str0_255(&p, end, out->endpoint_host, sizeof(out->endpoint_host), false) ||
+ 	    !sv2_read_u16(&p, end, &out->endpoint_port) ||
+-	    !sv2_read_str0_255(&p, end, out->vendor, sizeof(out->vendor)) ||
+-	    !sv2_read_str0_255(&p, end, out->hardware_version, sizeof(out->hardware_version)) ||
+-	    !sv2_read_str0_255(&p, end, out->firmware, sizeof(out->firmware)) ||
+-	    !sv2_read_str0_255(&p, end, out->device_id, sizeof(out->device_id)))
++	    !read_str0_255(&p, end, out->vendor, sizeof(out->vendor), false) ||
++	    !read_str0_255(&p, end, out->hardware_version, sizeof(out->hardware_version), false) ||
++	    !read_str0_255(&p, end, out->firmware, sizeof(out->firmware), false) ||
++	    !read_str0_255(&p, end, out->device_id, sizeof(out->device_id), false))
+ 		return false;
+ 	return true;
+ }
 diff --git a/src/sv2_strat.c b/src/sv2_strat.c
 index 3002ed24..6ea14008 100644
 --- a/src/sv2_strat.c
@@ -58,7 +92,7 @@ index 3002ed24..6ea14008 100644
  	return NULL;
  }
 diff --git a/test/sv2_groups.c b/test/sv2_groups.c
-index 75a73a7c..fb9c7a9e 100644
+index 75a73a7c..901d6727 100644
 --- a/test/sv2_groups.c
 +++ b/test/sv2_groups.c
 @@ -1232,11 +1232,15 @@ static void check_protocol_validation(void)
@@ -81,7 +115,17 @@ index 75a73a7c..fb9c7a9e 100644
  	struct sv2_setup_connection setup = {0};
  	uint8_t payload[512], target[32], *p;
  	size_t len;
-@@ -1299,7 +1303,7 @@ static void check_worker_identities(void)
+@@ -1246,6 +1250,9 @@ static void check_worker_identities(void)
+ 	require(!workername_error("user.r\xc3\xa9g"), "UTF-8 worker names still allowed over SV1");
+ 	expected_client = 3;
+ 	setup.min_version = setup.max_version = 2;
++	/* LoneStrike: the model names of two real miners, sent as their vendor */
++	snprintf(setup.vendor, sizeof(setup.vendor), "NerdOCTAXE-\xce\xb3");
++	snprintf(setup.device_id, sizeof(setup.device_id), "NerdHaxe-\xce\xb3");
+ 	require(sv2_encode_setup_connection(payload, sizeof(payload), &len, &setup), "identity setup");
+ 	send_request(SV2_MSG_SETUP_CONNECTION, payload, len, true);
+ 	memset(target, 0xff, sizeof(target));
+@@ -1299,7 +1306,7 @@ static void check_worker_identities(void)
  				SV2_MSG_OPEN_STANDARD_MINING_CHANNEL, payload, p - payload, false);
  		}
  	}

@@ -153,14 +153,18 @@ RUN if [ "$LS_FINER_RATES_PATCH" = "1" ]; then \
 # only plain ASCII there, because a name that is not valid UTF-8 used to crash
 # the pool (its own fix for that is in this pin). This takes every name that is
 # valid UTF-8, as V1 does, so a miner called "Büro" keeps mining, and refuses
-# the rest. sha256-guarded like the patches above; it goes on top of the grace
+# the rest. r13: the same for what a miner calls itself when it connects. 1.9.2
+# gives one with anything but plain ASCII there no answer at all, and two models
+# of the NerdQAxe family have a Greek gamma in their names (NerdOCTAXE-γ,
+# NerdHaxe-γ). sha256-guarded like the patches above; it goes on top of the grace
 # and ack patches.
 ARG LS_SV2_NAMES_PATCH=1
 COPY sv2-names.patch /tmp/sv2-names.patch
 RUN if [ "$LS_SV2_NAMES_PATCH" = "1" ]; then \
-      echo "0ee7ac46ff66d842ae6efe081cf56f617556a3cdfc0919617ea2ddf9fd945f2f  /tmp/sv2-names.patch" | sha256sum -c - \
+      echo "762720a65d108b6e86c6a4b0b3e579c4a591828d6d2b1a2c4c76d0449fbadf92  /tmp/sv2-names.patch" | sha256sum -c - \
       && git apply /tmp/sv2-names.patch \
       && grep -q "or past the last character there is" src/sv2_strat.c \
+      && grep -q "strings a miner describes itself with may hold any text" src/sv2_codec.c \
       && echo "sv2-names.patch" >> /opt/lonestrike-patches; \
     fi
 

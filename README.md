@@ -132,6 +132,12 @@ spec says. V1 takes any name, and so did SV2 until now: a miner called "Büro" o
 valid UTF-8 and refuses the rest. Its cases are in test/sv2_groups.c, which the
 image build runs. Applied by default (LS_SV2_NAMES_PATCH=1).
 
+Since r13 it also covers what a miner calls itself in SetupConnection (vendor,
+hardware, firmware, device). From 1.9.2 on a character outside plain ASCII there
+means no answer at all: the miner never connects. NerdQAxe firmware sends its
+model as the vendor, and two models are called NerdOCTAXE-γ and NerdHaxe-γ. The
+strings only go into the log, which keeps control characters out by itself.
+
 ## ckpool 1.9.2
 What changed for our patches with this pin (from c6650dd, 51 commits earlier):
 sv2-sharelog and sv2-ack-each-share only moved. sv2-target-grace: upstream
