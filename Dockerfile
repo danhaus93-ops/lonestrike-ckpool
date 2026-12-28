@@ -149,23 +149,24 @@ RUN if [ "$LS_FINER_RATES_PATCH" = "1" ]; then \
       && echo "finer-rates.patch" >> /opt/lonestrike-patches; \
     fi
 
-# LoneStrike patch: SV2 worker names in any alphabet. Since 1.9.1 upstream takes
-# only plain ASCII there, because a name that is not valid UTF-8 used to crash
-# the pool (its own fix for that is in this pin). This takes every name that is
-# valid UTF-8, as V1 does, so a miner called "Büro" keeps mining, and refuses
-# the rest. r13: the same for what a miner calls itself when it connects. 1.9.2
-# gives one with anything but plain ASCII there no answer at all, and two models
-# of the NerdQAxe family have a Greek gamma in their names (NerdOCTAXE-γ,
-# NerdHaxe-γ). sha256-guarded like the patches above; it goes on top of the grace
-# and ack patches.
-ARG LS_SV2_NAMES_PATCH=1
-COPY sv2-names.patch /tmp/sv2-names.patch
-RUN if [ "$LS_SV2_NAMES_PATCH" = "1" ]; then \
-      echo "762720a65d108b6e86c6a4b0b3e579c4a591828d6d2b1a2c4c76d0449fbadf92  /tmp/sv2-names.patch" | sha256sum -c - \
-      && git apply /tmp/sv2-names.patch \
-      && grep -q "or past the last character there is" src/sv2_strat.c \
-      && grep -q "strings a miner describes itself with may hold any text" src/sv2_codec.c \
-      && echo "sv2-names.patch" >> /opt/lonestrike-patches; \
+# LoneStrike patch: any name will do, a worker's and what a miner calls itself.
+# Upstream takes only plain ASCII from an SV2 miner since 1.9.1, and since 1.9.2
+# gives no answer at all to one whose vendor or model has another letter in it:
+# two models of the NerdQAxe family have a Greek gamma in their names
+# (NerdOCTAXE-γ, NerdHaxe-γ) and could not connect. On both ports it also turns
+# away a slash, a comma or a stray blank or newline in the worker's name. This
+# takes them all: a worker's own part may hold anything, blanks around a name
+# go, and what is no valid text is repaired, so it can't break the stats files.
+# sha256-guarded like the patches above; it goes on top of all of them.
+ARG LS_ANY_NAMES_PATCH=1
+COPY any-names.patch /tmp/any-names.patch
+RUN if [ "$LS_ANY_NAMES_PATCH" = "1" ]; then \
+      echo "ed743875805f5bc99794f53f54a943333883845f3dfb6559d648db8372f48fb1  /tmp/any-names.patch" | sha256sum -c - \
+      && git apply /tmp/any-names.patch \
+      && grep -q "LoneStrike: any name will do" src/libckpool.c \
+      && test "$(grep -c '!read_name(&p, end, out->' src/sv2_codec.c)" = 7 \
+      && grep -q "buf = tidy_workername(strdupa(buf));" src/stratifier.c \
+      && echo "any-names.patch" >> /opt/lonestrike-patches; \
     fi
 
 # r12: what this engine calls itself, for the dashboard's footer. It is read out of
@@ -201,8 +202,8 @@ RUN ./autogen.sh \
     && if grep -qxE "sv2-(target-grace|ack-each-share)\.patch" /opt/lonestrike-patches; then \
          make -C test sv2_groups && test/sv2_groups; \
        fi \
-    # and upstream's own cases for the stats files and for each job's difficulty
-    && make -C test api_handlers reject_stats && test/api_handlers && test/reject_stats
+    # and upstream's own cases for the stats files, for each job's difficulty and for names
+    && make -C test api_handlers reject_stats base64 && test/api_handlers && test/reject_stats && test/base64
 
 # ── runtime stage ───────────────────────────────────────────────────────
 FROM ${BASE}

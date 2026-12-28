@@ -122,21 +122,29 @@ function; shares, difficulty and blocks don't pass through it, and the engine
 reads the files back with strtod, so either form loads. Applied by default
 (LS_FINER_RATES_PATCH=1).
 
-## Carried patch: SV2 names in any alphabet (sv2-names.patch)
-SV2 carries a miner's name as raw bytes. Up to ckpool 1.9.0 a name that is not
-valid UTF-8 crashed the pool at the next stats write and emptied that address's
-stats file (r11 carried upstream's fix as bad-names.patch). Since 1.9.1 the fix
-is in ckpool itself, which now takes only printable ASCII as an SV2 name, as the
-spec says. V1 takes any name, and so did SV2 until now: a miner called "Büro" or
-"矿工" would stop mining with the update. This patch takes every SV2 name that is
-valid UTF-8 and refuses the rest. Its cases are in test/sv2_groups.c, which the
-image build runs. Applied by default (LS_SV2_NAMES_PATCH=1).
+## Carried patch: any name will do (any-names.patch)
+What a miner is called is no reason to turn it away. Upstream has several:
+- SV2 names were raw bytes, and one that is not valid UTF-8 crashed the pool at
+  the next stats write up to 1.9.0 (r11 carried upstream's fix as
+  bad-names.patch). Since 1.9.1 only printable ASCII is taken: a worker called
+  "Büro" or "矿工" would have stopped mining over SV2 with the update.
+- Since 1.9.2 the same goes for what the miner says of itself when it connects
+  (vendor, hardware, firmware, device), only that it gets no answer at all.
+  NerdQAxe firmware sends its model as the vendor, and two models are called
+  NerdOCTAXE-γ and NerdHaxe-γ.
+- On both ports a slash, a comma or a control character anywhere in the name is
+  refused, and a blank before or after a pasted address makes it an invalid one.
 
-Since r13 it also covers what a miner calls itself in SetupConnection (vendor,
-hardware, firmware, device). From 1.9.2 on a character outside plain ASCII there
-means no answer at all: the miner never connects. NerdQAxe firmware sends its
-model as the vendor, and two models are called NerdOCTAXE-γ and NerdHaxe-γ. The
-strings only go into the log, which keeps control characters out by itself.
+The patch takes them all. `tidy_workername()` drops the blanks around a name and
+before the dot that ends the address, makes blanks of control characters and
+question marks of bytes that are not valid UTF-8; the result is always safe to
+write. Slash and comma are refused only in the part before the dot, which
+becomes the name of a file and is an address anyway. A V1 message with broken
+bytes in it is repaired and read again before the connection is closed for it.
+A share is checked against the name as tidied. Without a valid address in front
+a miner is still turned away: nobody would know whom it mines for. The cases are
+in test/sv2_groups.c, which the image build runs. Applied by default
+(LS_ANY_NAMES_PATCH=1).
 
 ## ckpool 1.9.2
 What changed for our patches with this pin (from c6650dd, 51 commits earlier):
@@ -145,7 +153,7 @@ rewrote the line that notes a job's difficulty (work a miner declares itself
 keeps its first one); ours sits after it. rental-difficulty: V1 clients now have
 a history of their last 16 difficulties instead of one old one, so a rental's
 start goes in through init_client_diff(). bad-names.patch is replaced by
-sv2-names.patch.
+any-names.patch.
 
 ## What the engine says of itself (r12)
 At every start `ckpool-start` writes `engine.json` beside the logs, for example

@@ -33,8 +33,8 @@ on:
         description: "Apply finer-rates.patch (hashrates in the status files with five digits instead of three)"
         type: boolean
         default: true
-      sv2_names_patch:
-        description: "Apply sv2-names.patch (SV2 worker names in any alphabet, not only plain ASCII)"
+      any_names_patch:
+        description: "Apply any-names.patch (any worker name and any miner's name is taken, on both ports)"
         type: boolean
         default: true
 
@@ -75,7 +75,7 @@ jobs:
             LS_RENTAL_DIFF_PATCH=${{ inputs.rental_diff_patch && '1' || '0' }}
             LS_ONE_SENDER_PATCH=${{ inputs.one_sender_patch && '1' || '0' }}
             LS_FINER_RATES_PATCH=${{ inputs.finer_rates_patch && '1' || '0' }}
-            LS_SV2_NAMES_PATCH=${{ inputs.sv2_names_patch && '1' || '0' }}
+            LS_ANY_NAMES_PATCH=${{ inputs.any_names_patch && '1' || '0' }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/lonestrike-ckpool:${{ inputs.image_tag }}
           labels: |
