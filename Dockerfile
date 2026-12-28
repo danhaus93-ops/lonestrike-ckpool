@@ -164,6 +164,11 @@ RUN if [ "$LS_SV2_NAMES_PATCH" = "1" ]; then \
       && echo "sv2-names.patch" >> /opt/lonestrike-patches; \
     fi
 
+# r12: what this engine calls itself, for the dashboard's footer. It is read out of
+# the source that is built, so it can't say anything else than what runs.
+RUN sed -n 's/^AC_INIT(\[ckpool\],\[\([0-9][0-9.]*\)\].*/\1/p' configure.ac > /opt/ckpool-version \
+    && grep -qE '^[0-9]+(\.[0-9]+)+$' /opt/ckpool-version && cat /opt/ckpool-version
+
 # Portable binary. ckpool's configure reads the BUILD machine's /proc/cpuinfo
 # and compiles in SHA-NI (x86, now C intrinsics: leaving out yasm no longer
 # stops it), AVX/SSE4 asm or ARMv8 crypto, chosen at build time with no runtime
@@ -209,6 +214,7 @@ COPY --from=build /opt/ckpool/src/ckpool /usr/local/bin/ckpool
 COPY --from=build /opt/ckpool/src/ckpmsg /usr/local/bin/ckpmsg
 # ckpool is GPLv3: ship its licence and say exactly which source this is.
 COPY --from=build /opt/ckpool/COPYING /usr/share/doc/ckpool/COPYING
+COPY --from=build /opt/ckpool-version /usr/share/doc/ckpool/VERSION
 # ...and that LoneStrike modified it, with which patches (GPLv3 section 5a).
 COPY --from=build /opt/lonestrike-patches /tmp/lonestrike-patches
 RUN printf 'ckpool built from https://github.com/ckolivas/ckpool commit %s\n' "$CKPOOL_COMMIT" > /usr/share/doc/ckpool/SOURCE \
@@ -222,9 +228,13 @@ RUN printf 'ckpool built from https://github.com/ckolivas/ckpool commit %s\n' "$
 # again as PID 1, ckpool reads its own pid in main.pid, decides another
 # instance is running and quits ("Process main pid 1 still exists"), on every
 # restart, forever. The directory belongs to this container alone, so clear it
-# before starting.
-RUN printf '%s\n' '#!/bin/sh' 'rm -rf /tmp/ckpool' 'exec /usr/local/bin/ckpool "$@"' > /usr/local/bin/ckpool-start \
-    && chmod 755 /usr/local/bin/ckpool-start
+# before starting. And say which engine this is: engine.json beside the logs,
+# where LoneStrike's dashboard reads it (r12). No engine waits for that, or
+# stops because of it.
+COPY ckpool-start /usr/local/bin/ckpool-start
+RUN sed -i "s/@COMMIT@/$CKPOOL_COMMIT/" /usr/local/bin/ckpool-start \
+    && chmod 755 /usr/local/bin/ckpool-start \
+    && ! grep -q '@COMMIT@' /usr/local/bin/ckpool-start
 
 USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/ckpool-start"]

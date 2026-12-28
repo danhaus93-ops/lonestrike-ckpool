@@ -1,0 +1,7 @@
+#!/bin/sh
+# Starts ckpool. A crash leaves its pid files behind, and with them it would never start again (see the Dockerfile)
+rm -rf /tmp/ckpool
+# which engine this is, for the dashboard's footer (LoneStrike 3.9.57)
+L=${CKPOOL_LOG_DIR:-/var/log/ckpool}
+{ printf '{"name":"ckpool-solo","version":"%s","commit":"%s"}\n' "$(cat /usr/share/doc/ckpool/VERSION)" "@COMMIT@" > "$L/engine.json.new" && mv -f "$L/engine.json.new" "$L/engine.json"; } 2>/dev/null || :
+exec /usr/local/bin/ckpool "$@"

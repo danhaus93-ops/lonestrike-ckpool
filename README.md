@@ -140,3 +140,9 @@ keeps its first one); ours sits after it. rental-difficulty: V1 clients now have
 a history of their last 16 difficulties instead of one old one, so a rental's
 start goes in through init_client_diff(). bad-names.patch is replaced by
 sv2-names.patch.
+
+## What the engine says of itself (r12)
+At every start `ckpool-start` writes `engine.json` beside the logs, for example
+`{"name":"ckpool-solo","version":"1.9.2","commit":"c7f288b..."}`. The version is read
+from the source during the build. LoneStrike's dashboard shows it in its footer
+(3.9.57). If the file can't be written, the engine starts all the same.
