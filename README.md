@@ -146,6 +146,25 @@ a miner is still turned away: nobody would know whom it mines for. The cases are
 in test/sv2_groups.c, which the image build runs. Applied by default
 (LS_ANY_NAMES_PATCH=1).
 
+## Carried patch: every template once in memory (one-template.patch)
+Upstream builds a workbase from the node's block template and then keeps the
+template's json beside it (`gbtdoc`) for as long as the workbase lives, ten
+minutes. Only `block_update()` reads it, to copy the transactions and work out
+the merkle branches and the witness commitment. On mainnet it is about 5 MB,
+twenty times over. The patch takes it out of the workbase once those are done,
+and frees it after the new job has gone out to the miners, so nothing waits for
+it. With blocks as big as mainnet's, in a test with the settings below, the
+engine then needs about half the memory. Applied by default
+(LS_ONE_TEMPLATE_PATCH=1).
+
+## Freed memory goes back (r14)
+`ckpool-start` sets `MALLOC_ARENA_MAX=1`, `MALLOC_MMAP_THRESHOLD_=131072` and
+`MALLOC_TRIM_THRESHOLD_=131072`, unless they are set already. glibc gives nearly
+every thread of a program an arena of its own, up to eight per core, and keeps
+in it what was freed; with a new template of several MB every 30 seconds the
+engine held 350 MB after an hour and a half and 500 MB after a few days on a
+6-core Umbrel. The time from a new block to a miner's first job stays the same.
+
 ## ckpool 1.9.2
 What changed for our patches with this pin (from c6650dd, 51 commits earlier):
 sv2-sharelog and sv2-ack-each-share only moved. sv2-target-grace: upstream

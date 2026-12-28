@@ -1,0 +1,35 @@
+diff --git a/src/stratifier.c b/src/stratifier.c
+index efac955..3c40f46 100644
+--- a/src/stratifier.c
++++ b/src/stratifier.c
+@@ -1870,6 +1870,7 @@ static void block_update(int *prio)
+ 	bool new_block = false, ret = false;
+ 	const char *witnessdata_check;
+ 	sdata_t *sdata = ckpool.sdata;
++	yyjson_doc *gbtdoc = NULL;
+ 	yyjson_val *txn_array;
+ 	txntable_t *txns = NULL;
+ 	int retries = 0;
+@@ -1918,6 +1919,14 @@ retry:
+ 			if (wb->insert_witness && safecmp(witnessdata_check + 4, wb->witnessdata) != 0)
+ 				LOGERR("Witness from btcd: %s. Calculated Witness: %s", witnessdata_check + 4, wb->witnessdata);
+ 		}
++
++		/* LoneStrike: all that is needed of the template is in the
++		 * workbase now. Its json is larger than that, so don't keep
++		 * it as well for as long as the workbase lives (10 minutes).
++		 * It is freed after the broadcast, which it must not delay. */
++		gbtdoc = wb->gbtdoc;
++		wb->gbtdoc = NULL;
++		wb->gbtroot = NULL;
+ 	}
+ 
+ 	generate_coinbase(wb);
+@@ -1936,6 +1945,7 @@ retry:
+ 	 * propagation. */
+ 	if (likely(txns))
+ 		update_txns(sdata, txns, true);
++	yyjson_doc_free(gbtdoc);
+ 	/* Reset the update time to avoid stacked low priority notifies. Bring
+ 	 * forward the next notify in case of a new block. */
+ 	sdata->update_time = time(NULL);

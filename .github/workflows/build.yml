@@ -37,6 +37,10 @@ on:
         description: "Apply any-names.patch (any worker name and any miner's name is taken, on both ports)"
         type: boolean
         default: true
+      one_template_patch:
+        description: "Apply one-template.patch (each block template once in memory, not twice)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -76,6 +80,7 @@ jobs:
             LS_ONE_SENDER_PATCH=${{ inputs.one_sender_patch && '1' || '0' }}
             LS_FINER_RATES_PATCH=${{ inputs.finer_rates_patch && '1' || '0' }}
             LS_ANY_NAMES_PATCH=${{ inputs.any_names_patch && '1' || '0' }}
+            LS_ONE_TEMPLATE_PATCH=${{ inputs.one_template_patch && '1' || '0' }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/lonestrike-ckpool:${{ inputs.image_tag }}
           labels: |

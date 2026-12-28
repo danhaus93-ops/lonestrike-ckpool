@@ -4,4 +4,7 @@ rm -rf /tmp/ckpool
 # which engine this is, for the dashboard's footer (LoneStrike 3.9.57)
 L=${CKPOOL_LOG_DIR:-/var/log/ckpool}
 { printf '{"name":"ckpool-solo","version":"%s","commit":"%s"}\n' "$(cat /usr/share/doc/ckpool/VERSION)" "@COMMIT@" > "$L/engine.json.new" && mv -f "$L/engine.json.new" "$L/engine.json"; } 2>/dev/null || :
+# freed memory goes back (r14). glibc keeps it otherwise, in an arena of its own for nearly every thread and in ever bigger
+# pieces: hundreds of megabytes after a few days. The app may set its own.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-1}" MALLOC_MMAP_THRESHOLD_="${MALLOC_MMAP_THRESHOLD_:-131072}" MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
 exec /usr/local/bin/ckpool "$@"

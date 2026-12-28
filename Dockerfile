@@ -169,6 +169,21 @@ RUN if [ "$LS_ANY_NAMES_PATCH" = "1" ]; then \
       && echo "any-names.patch" >> /opt/lonestrike-patches; \
     fi
 
+# LoneStrike patch: every block template once in memory, not twice. Upstream keeps
+# the node's whole answer (json) beside the workbase that it built from it, and
+# with it as long as a job can still be mined on, ten minutes: some 20 of them at
+# 5 MB each on mainnet, which nothing reads again. It is let go of as soon as the
+# new job is out. sha256-guarded like the patches above.
+ARG LS_ONE_TEMPLATE_PATCH=1
+COPY one-template.patch /tmp/one-template.patch
+RUN if [ "$LS_ONE_TEMPLATE_PATCH" = "1" ]; then \
+      echo "72dde6deece2a6a3b0d109d713b004cec051567e708d797292a880138b31e880  /tmp/one-template.patch" | sha256sum -c - \
+      && git apply /tmp/one-template.patch \
+      && test "$(grep -c 'wb->gbtdoc = NULL;' src/stratifier.c)" = 1 \
+      && test "$(grep -c 'yyjson_doc_free(gbtdoc);' src/stratifier.c)" = 1 \
+      && echo "one-template.patch" >> /opt/lonestrike-patches; \
+    fi
+
 # r12: what this engine calls itself, for the dashboard's footer. It is read out of
 # the source that is built, so it can't say anything else than what runs.
 RUN sed -n 's/^AC_INIT(\[ckpool\],\[\([0-9][0-9.]*\)\].*/\1/p' configure.ac > /opt/ckpool-version \
